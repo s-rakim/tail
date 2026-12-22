@@ -128,7 +128,8 @@ class Window(Adw.ApplicationWindow):
         return self.button(words, lambda: subprocess.Popen(["systemctl", "reboot"]), "suggested-action")
 
     # Pages
-    def create(self):
+    def create(self, over=False):
+        """Everything from scratch. `over` is for when there's something to lose."""
         rows = self.info["layout"]
         areas = Adw.PreferencesGroup(title="What goes on the disk", description=f"{self.info['model'] or 'This disk'}, {gb(self.info['size'])}")
         for key, title, words in (("tail-orchard", "Orchard", "Apps, files and settings, encrypted"), ("tail-ubuntu", "Ubuntu", "Kept apart from Orchard, encrypted"), ("Shared", "Shared", "Opens in both, and in Windows. Not encrypted")):
@@ -149,9 +150,15 @@ class Window(Adw.ApplicationWindow):
                 return
             self.work("Setting up the disk", "create", lambda said: self.push(self.recovery(said["recovery"])), problem, password=one.get_text())
 
+        if over:
+            sure = Gtk.CheckButton(label="Erase everything saved in Orchard, Ubuntu and Shared")
+            erase = self.button("Erase and Start Over", go, "destructive-action")
+            erase.set_sensitive(False)
+            sure.connect("toggled", lambda *_: erase.set_sensitive(sure.get_active()))
+            return self.page("Start Over", self.text("This can’t be undone. Your apps, files and sign-ins are gone for good, even with the password or the recovery key.", "body"), group, problem, sure, erase)
         two.connect("entry-activated", lambda *_: go())
         return self.page("Set Up This Disk", self.text("From now on, Orchard and Ubuntu can remember everything between restarts. A Clean Session still forgets, whenever you want one.", "body"),
-                         group, problem, areas, self.text("Anything saved on this disk before is erased. Your PC’s own drive isn’t touched.", "dim-label"),
+                         group, problem, areas, self.text("This goes in the free space on this disk. Your PC’s own drive isn’t touched.", "dim-label"),
                          self.button("Set Up", go, "suggested-action"), self.button("Not Now", self.close))
 
     def recovery(self, key):
@@ -176,7 +183,7 @@ class Window(Adw.ApplicationWindow):
         problem = self.trouble()
         keep = lambda: self.work("Bringing back your data", "find", lambda _: self.push(self.done("Your data is back", "Restart and choose Orchard or Ubuntu. Your password is the same as before.")), problem)
         page = self.status("drive-harddisk-symbolic", "Your saved data is still here", "A newer version of the system was put on this disk. Your files and settings can carry over. Apps you installed from a .deb need installing again.",
-                           self.button("Keep My Data", keep, "suggested-action"), self.button("Start Over…", lambda: self.push(self.create())), problem)
+                           self.button("Keep My Data", keep, "suggested-action"), self.button("Start Over…", lambda: self.push(self.create(over=True))), problem)
         page.set_can_pop(True)
         return page
 
@@ -195,7 +202,7 @@ class Window(Adw.ApplicationWindow):
         for system, name in NAMES.items():
             add(f"Reset {name}", f"Erases {name}’s apps, files and settings. Nothing else", lambda s=system: self.reset(s))
         add("Change the Password", "Also for when you only have the recovery key", self.change)
-        add("Start Over", "Erases everything saved, Shared included", self.create)
+        add("Start Over", "Erases everything saved, Shared included", lambda: self.create(over=True))
         return self.page("Saved Data", group)
 
     def reset(self, system):
@@ -224,6 +231,8 @@ class Window(Adw.ApplicationWindow):
         return self.page("Change the Password", group, problem, self.button("Change Password", go, "suggested-action"))
 
 
+# What Orchard's menu bar calls it.
+GLib.set_prgname("Set Up This Disk")
 app = Adw.Application(application_id="app.tail.setup")
 app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
 app.run()
