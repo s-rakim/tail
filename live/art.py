@@ -96,7 +96,7 @@ def splash(out):
     (to / "bgrt/bgrt.plymouth").write_text(
         "[Plymouth Theme]\nName=Orchard\nDescription=The tree and a small spinner\nModuleName=two-step\n\n[two-step]\n"
         "Font=Sans 12\nTitleFont=Sans Light 30\nImageDir=/usr/share/plymouth/themes/spinner\nDialogHorizontalAlignment=.5\n"
-        "DialogVerticalAlignment=.382\nTitleHorizontalAlignment=.5\nTitleVerticalAlignment=.382\nHorizontalAlignment=.5\nVerticalAlignment=.68\n"
+        "DialogVerticalAlignment=.62\nTitleHorizontalAlignment=.5\nTitleVerticalAlignment=.382\nHorizontalAlignment=.5\nVerticalAlignment=.68\n"
         "WatermarkHorizontalAlignment=.5\nWatermarkVerticalAlignment=.42\nTransition=none\nTransitionDuration=0.0\n"
         "BackgroundStartColor=0x000000\nBackgroundEndColor=0x000000\nProgressBarBackgroundColor=0x3a3a3d\nProgressBarForegroundColor=0xf2f2f4\n"
         "MessageBelowAnimation=true\n\n" + "\n".join(spin.format(m) for m in ("boot-up", "shutdown", "reboot", "updates", "system-upgrade", "firmware-upgrade")))

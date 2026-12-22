@@ -1,5 +1,7 @@
 # Tail
 
+> Still being tested. Don't put anything on it yet that you can't afford to lose.
+
 Orchard and Ubuntu on a USB drive that remembers. Start any PC from it and pick up where you left off: same apps, same files, same sign-ins. When you want to try something risky, start a **Clean Session** instead, which forgets everything at shutdown.
 
 It's the sibling of [Disposable OS](https://github.com/s-rakim/disposable-os), which only does the forgetting part.
