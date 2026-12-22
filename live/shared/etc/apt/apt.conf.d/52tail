@@ -1,0 +1,8 @@
+// What installs by itself in a session that's saved. Ubuntu's own list is switched
+// off in live sessions, and never covered programs from elsewhere.
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Ubuntu,archive=${distro_codename}-security";
+	"origin=Ubuntu,archive=${distro_codename}-updates";
+	"site=packages.mozilla.org";
+	"site=dl.winehq.org";
+};

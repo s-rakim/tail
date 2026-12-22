@@ -1,0 +1,60 @@
+#!/bin/sh
+# Everything on screen: settings, window manager, compositor, desktop, then
+# Orchard itself. Ends when Orchard is asked to quit, and systemd starts it anew.
+export XDG_CURRENT_DESKTOP=XFCE XDG_SESSION_DESKTOP=orchard DESKTOP_SESSION=orchard
+export XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/snapd/desktop PATH=$PATH:/snap/bin
+export GTK_CSD=0 MOZ_USE_XINPUT2=1 QT_QPA_PLATFORMTHEME=gtk3
+[ -r /etc/default/locale ] && . /etc/default/locale && export LANG
+xdg-user-dirs-update
+rm -rf "$HOME/.local/share/tested-apps/.tmp"
+
+# Double everything on screens dense enough to need it.
+dense=$(xrandr | awk '/ connected/ { for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, s, "x"); mm = $(NF - 2); sub("mm", "", mm); if (mm > 100 && s[1] / (mm / 25.4) > 168) d = 1 } } END { print d + 0 }')
+if [ "$dense" = 1 ]; then
+	export GDK_SCALE=2 GDK_DPI_SCALE=1 QT_SCALE_FACTOR=2 XCURSOR_SIZE=48
+	xfconf-query -c xsettings -p /Gdk/WindowScalingFactor -n -t int -s 2
+	echo "Xft.dpi: 192" | xrdb -merge
+fi
+
+# Wine takes its text settings from here.
+printf 'Xft.antialias: 1\nXft.hinting: 1\nXft.hintstyle: hintslight\nXft.rgba: none\n' | xrdb -merge
+
+# WebKit's fast path needs a real graphics driver.
+if glxinfo -B 2>/dev/null | grep -q "Accelerated: yes"; then
+	compositor=glx
+else
+	compositor=xrender
+	export WEBKIT_DISABLE_DMABUF_RENDERER=1 GSK_RENDERER=cairo
+fi
+[ -d /sys/module/nvidia ] && export WEBKIT_DISABLE_DMABUF_RENDERER=1
+
+dbus-update-activation-environment --systemd --all 2>/dev/null
+xsetroot -cursor_name left_ptr
+xset s 600
+xset dpms 900 900 1200
+[ -r "$HOME/.config/orchard-keyboard" ] && setxkbmap "$(cat "$HOME/.config/orchard-keyboard")"
+
+keep() {
+	while :; do
+		"$@"
+		sleep 1
+	done &
+}
+keep xfsettingsd --disable-wm-check --no-daemon
+keep xfwm4 --compositor=off
+keep picom --config /etc/xdg/picom-orchard.conf --backend $compositor
+keep xfdesktop --disable-wm-check
+keep /usr/libexec/polkit-mate-authentication-agent-1
+
+# With things saved, being away or asleep locks the screen. Your password opens it.
+if [ "$(cat /run/tail/mode 2>/dev/null)" = keep ]; then
+	keep xss-lock --transfer-sleep-lock -- /usr/lib/orchard/lock
+fi
+# Sets up the saved areas in a session for that, and otherwise keeps an eye on room.
+tail-setup &
+
+# In a session that forgets, a welcome page would be there every single time. "--login" goes straight to the wallpaper.
+until orchard --login; do
+	sleep 1
+done
+kill 0

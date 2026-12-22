@@ -1,0 +1,66 @@
+[package]
+name = "orchard"
+version = "1.1.1"
+description = "A Mac-style desktop for Windows and for the Disposable OS stick"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+orchard-core = { path = "../core" }
+tauri = { version = "2.13", features = ["image-png"] }
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-dialog = "2.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "gif", "ico"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+gdkx11 = "0.19"
+libc = "0.2"
+webkit2gtk = "3.1"
+x11rb = { version = "0.13", features = ["composite", "shape", "xtest"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2.13", features = ["tray-icon"] }
+wmi = "0.18"
+windows-registry = "0.6"
+windows = { version = "0.62", features = [
+  "Devices_Radios",
+  "Foundation_Collections",
+  "Media_Control",
+  "Networking_Connectivity",
+  "Storage_Streams",
+  "Web_Http",
+  "Win32_Devices_Display",
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Security",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_Storage_Packaging_Appx",
+  "Win32_System_Com",
+  "Win32_System_DataExchange",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Environment",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_Shutdown",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Controls",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }

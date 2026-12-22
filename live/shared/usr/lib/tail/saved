@@ -1,0 +1,352 @@
+#!/usr/bin/python3 -I
+"""Looks after the saved areas on the disk this system started from. The window in
+tail-setup does the talking; this does the work, as root.
+
+    saved info       what's there, as JSON
+    saved create     set everything up from scratch      {"password"}
+    saved find       bring back areas a newer image hid
+    saved reset      empty one system                    {"password", "system"}
+    saved password   change it, in every area            {"password", "new"}
+    saved shared     open the shared storage
+    saved finish     lock the disk, once there's nothing more to set up
+
+Details in braces arrive as JSON on standard input. Nothing here touches any disk
+but our own, and all but the first and last only work in a session made for it.
+"""
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+RUN = Path("/run/tail")
+SYSTEMS = ("orchard", "ubuntu")
+GB, MB = 10**9, 1 << 20
+# Newer images have room to grow up to here without reaching anything saved.
+FIRST = 8 << 30
+LAST = 16 * MB  # kept free at the end, where the disk's index has its spare copy
+LINUX, DATA = "0FC63DAF-8483-4772-8E79-3D69D8477DE4", "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7"
+# No letters or digits that look alike.
+ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+class Trouble(Exception):
+    """Something to tell the person in front of the screen."""
+
+
+def run(*args, data=None):
+    r = subprocess.run([str(a) for a in args], input=data, capture_output=True)
+    if r.returncode:
+        raise RuntimeError(f"{args[0]} ({r.returncode}): {r.stderr.decode(errors='replace').strip()[-400:]}")
+    return r.stdout.decode(errors="replace")
+
+
+def mode():
+    return (RUN / "mode").read_text().strip()
+
+
+def layout(size):
+    """Where each area starts and how long it is, in bytes. Worked out from nothing
+    but the size of the disk, so it can be worked out again later."""
+    room = size - FIRST - LAST
+    if room < 12 * GB:
+        raise Trouble("This disk is too small. It needs at least 24 GB.")
+    grid = lambda n: int(n) // MB * MB
+    orchard, ubuntu = grid(min(250 * GB, room * 0.45)), grid(min(150 * GB, room * 0.30))
+    rows, at = {}, FIRST
+    for name, length in (("tail-orchard", orchard), ("tail-ubuntu", ubuntu), ("Shared", grid(room - orchard - ubuntu))):
+        rows[name] = (at, length)
+        at += length
+    return rows
+
+
+class Disk:
+    def __init__(self, path=None, size=None):
+        if path is None:
+            here = Path((RUN / "disk").read_text().strip())
+            path, size = f"/dev/{here.name}", int((here / "size").read_text()) * 512
+            self.model = (here / "device/model").read_text().strip() if (here / "device/model").exists() else ""
+        self.path, self.size = path, size
+
+    def table(self):
+        t = json.loads(run("sfdisk", "--json", self.path))["partitiontable"]
+        sector = t.get("sectorsize", 512)
+        return t["label"], sector, {p["start"] * sector: p for p in t["partitions"]}
+
+    def node(self, start):
+        for _ in range(60):
+            p = self.table()[2].get(start)
+            if p and Path(p["node"]).exists():
+                return p["node"]
+            time.sleep(0.25)
+        raise RuntimeError("a new area didn't show up")
+
+    def carve(self):
+        """Adds the three areas to the disk's index, leaving the system's own alone."""
+        kind, sector, there = self.table()
+        if kind != "gpt":
+            raise RuntimeError("this isn't the disk the image was written to")
+        rows = layout(self.size)
+        old = sorted((int(re.search(r"\d+$", p["node"])[0]) for start, p in there.items() if start >= FIRST), reverse=True)
+        for start, p in there.items():
+            if start < FIRST < start + p["size"] * sector:
+                raise RuntimeError("the image is larger than the room set aside for it")
+        # Some PCs only start from the stick because of an unusual entry in its first
+        # sector. sfdisk tidies that up, so put it back afterwards.
+        with open(self.path, "rb") as f:
+            first = f.read(512)
+        if old:
+            for n in old:
+                subprocess.run(["partx", "--delete", "--nr", str(n), self.path], capture_output=True)
+            run("sfdisk", "--no-reread", "-q", "--delete", self.path, *old)
+        script = "".join(
+            f"start={start // sector}, size={length // sector}, type={DATA if name == 'Shared' else LINUX}, name=\"{name}\"\n"
+            for name, (start, length) in rows.items())
+        run("sfdisk", "--no-reread", "-q", "--append", self.path, data=script.encode())
+        with open(self.path, "r+b") as f:
+            f.seek(462)
+            f.write(first[462:510])
+            f.flush()
+            os.fsync(f.fileno())
+        run("partx", "--update", self.path)
+        run("udevadm", "settle")
+        return {name: self.node(start) for name, (start, _) in rows.items()}
+
+    def areas(self):
+        found = {}
+        for start, p in self.table()[2].items():
+            if start >= FIRST and Path(p["node"]).exists():
+                # The saved ones count once they've been named, which is the last step
+                # of setting up. Shared can be called anything.
+                name = p.get("name", "")
+                if name == "Shared" or name in ("tail-orchard", "tail-ubuntu") and label(p["node"]) == name:
+                    found[name] = p["node"]
+        return found
+
+    def hidden(self):
+        """Whether saved areas are still where they'd be, though the index doesn't
+        list them. That's how a disk looks after a newer image went on it."""
+        if any(n.startswith("tail-") for n in self.areas()):
+            return False
+        try:
+            rows = layout(self.size)
+        except Trouble:
+            return False
+        with open(self.path, "rb") as f:
+            for name in ("tail-orchard", "tail-ubuntu"):
+                f.seek(rows[name][0])
+                head = f.read(80)
+                if head[:6] != b"LUKS\xba\xbe" or head[24:72].rstrip(b"\0").decode(errors="replace") != name:
+                    return False
+        return True
+
+
+def label(node):
+    r = subprocess.run(["blkid", "-p", "-o", "value", "-s", "LABEL", node], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+@contextmanager
+def secret(text):
+    """A key where only root can read it, in memory, for as long as it's needed."""
+    fd, path = tempfile.mkstemp(dir=RUN)
+    try:
+        os.write(fd, text.encode())
+        os.close(fd)
+        yield path
+    finally:
+        os.unlink(path)
+
+
+def opens(node, key):
+    with secret(key) as k:
+        r = subprocess.run(["cryptsetup", "open", "--test-passphrase", "--key-file", k, node], capture_output=True)
+    if r.returncode not in (0, 1, 2):
+        raise RuntimeError(f"cryptsetup ({r.returncode}): {r.stderr.decode(errors='replace').strip()}")
+    return r.returncode == 0
+
+
+@contextmanager
+def inside(node, key, fresh=False):
+    """The contents of one area, as a folder."""
+    name = "tail-work"
+    if Path(f"/dev/mapper/{name}").exists():  # left over from a try that was cut short
+        subprocess.run(["umount", f"/dev/mapper/{name}"], capture_output=True)
+        run("cryptsetup", "close", name)
+    with secret(key) as k:
+        run("cryptsetup", "open", "--key-file", k, node, name)
+    folder = tempfile.mkdtemp(dir=RUN)
+    try:
+        if fresh:
+            run("mkfs.ext4", "-q", "-F", "-m", "1", "-L", "saved", f"/dev/mapper/{name}")
+        run("mount", "-t", "ext4", f"/dev/mapper/{name}", folder)
+        try:
+            yield Path(folder)
+        finally:
+            run("umount", folder)
+    finally:
+        os.rmdir(folder)
+        run("cryptsetup", "close", name)
+
+
+def hashed(password):
+    return run("openssl", "passwd", "-6", "-stdin", data=password.encode() + b"\n").strip()
+
+
+def fill(node, key, account):
+    """An empty area, ready for a system to start on. `account` is the sign-in
+    password, already scrambled."""
+    with inside(node, key, fresh=True) as at:
+        (at / "upper").mkdir(mode=0o755)
+        (at / "tail").mkdir(mode=0o700)
+        (at / "tail/password").write_text(account)
+        (at / "tail/password").chmod(0o600)
+
+
+def allowed(password):
+    if len(password) < 8:
+        raise Trouble("Use at least 8 characters.")
+    if not password.isascii() or not password.isprintable():
+        raise Trouble("Use only plain letters, digits and symbols. The start-up screen can’t type anything else.")
+    return password
+
+
+def create(password):
+    allowed(password)
+    disk = Disk()
+    nodes = disk.carve()
+    recovery = "-".join("".join(secrets.choice(ALPHABET) for _ in range(5)) for _ in range(8))
+    for system in SYSTEMS:
+        node = nodes[f"tail-{system}"]
+        with secret(password) as k, secret(recovery) as r:
+            run("wipefs", "-a", node)
+            # Memory use is held down so the disk also opens on a PC with less of it.
+            run("cryptsetup", "luksFormat", "-q", "--type", "luks2", "--cipher", "aes-xts-plain64", "--key-size", "512", "--pbkdf", "argon2id",
+                "--pbkdf-memory", "262144", "--key-slot", "0", "--key-file", k, node)
+            # This one's far too long to guess, so it needn't be slow to check.
+            run("cryptsetup", "luksAddKey", "-q", "--key-file", k, "--new-key-slot", "1", "--pbkdf", "pbkdf2", "--pbkdf-force-iterations", "1000", node, r)
+        fill(node, password, hashed(password))
+    run("wipefs", "-a", nodes["Shared"])
+    run("mkfs.exfat", "-L", "Shared", nodes["Shared"])
+    # Named last. Start-up goes by the names, so half a setup counts as none.
+    for system in SYSTEMS:
+        run("cryptsetup", "config", "--label", f"tail-{system}", nodes[f"tail-{system}"])
+    run("sync")
+    return {"recovery": recovery}
+
+
+def find():
+    disk = Disk()
+    if not disk.hidden():
+        raise Trouble("There’s nothing saved on this disk to bring back.")
+    disk.carve()
+    run("sync")
+    return {}
+
+
+def reset(password, system):
+    node = Disk().areas().get(f"tail-{system}") if system in SYSTEMS else None
+    if not node:
+        raise Trouble("There’s nothing saved to reset.")
+    if not opens(node, password):
+        raise Trouble("That password isn’t right.")
+    with inside(node, password) as at:
+        account = (at / "tail/password").read_text()
+    fill(node, password, account)
+    run("sync")
+    return {}
+
+
+def slots(node):
+    return {int(n) for n in json.loads(run("cryptsetup", "luksDump", "--dump-json-metadata", node))["keyslots"]}
+
+
+def change(password, new):
+    allowed(new)
+    nodes = [n for name, n in Disk().areas().items() if name.startswith("tail-")]
+    if not nodes:
+        raise Trouble("There’s nothing saved yet.")
+    # Every area first, so a wrong password can't leave them with different ones.
+    if not all(opens(n, password) for n in nodes):
+        raise Trouble("That password isn’t right.")
+    account, before = hashed(new), {n: slots(n) for n in nodes}
+    # The new one goes in everywhere before the old one comes out anywhere. Cut short
+    # at any point, there's still a password that opens everything.
+    for node in nodes:
+        with secret(password) as k, secret(new) as n:
+            run("cryptsetup", "luksAddKey", "-q", "--key-file", k, "--pbkdf", "argon2id", "--pbkdf-memory", "262144", node, n)
+    for node in nodes:
+        with inside(node, new) as at:
+            (at / "tail/password").write_text(account)
+    for node in nodes:
+        # The recovery key, in slot 1, stays.
+        for slot in before[node] - {1}:
+            with secret(new) as n:
+                run("cryptsetup", "luksKillSlot", "-q", "--key-file", n, node, slot)
+    run("sync")
+    return {}
+
+
+def shared():
+    node = Disk().areas().get("Shared")
+    if not node:
+        return {}
+    how = "rw" if mode() == "keep" else "ro"
+    Path("/media/Shared").mkdir(parents=True, exist_ok=True)
+    kind = subprocess.run(["blkid", "-p", "-o", "value", "-s", "TYPE", node], capture_output=True, text=True).stdout.strip()
+    # exFAT is what it starts as, but Windows may have made it something else since.
+    if kind not in ("exfat", "ntfs", "vfat"):
+        raise Trouble(f"Can’t open the shared storage: it’s “{kind or 'empty'}”.")
+    if kind == "exfat" and how == "rw":
+        # It has no journal, so a pulled plug needs putting right before it's used.
+        subprocess.run(["fsck.exfat", "-p", node], capture_output=True)
+    run("mount", "-t", {"ntfs": "ntfs3"}.get(kind, kind), "-o", f"{how},nosuid,nodev,uid=1000,gid=1000,umask=0022", node, "/media/Shared")
+    return {}
+
+
+def finish():
+    """From here on it's an ordinary Clean Session, with the disk locked."""
+    (RUN / "mode").write_text("clean\n")
+    for name in os.listdir("/sys/class/block"):
+        subprocess.run(["/usr/lib/sandbox/guard-disk", name])
+    run("/usr/lib/sandbox/lock-writes", "marks")
+    return {}
+
+
+def info():
+    disk = Disk()
+    try:
+        rows, small = {k: v[1] for k, v in layout(disk.size).items()}, ""
+    except Trouble as e:
+        rows, small = {}, str(e)
+    return {"mode": mode(), "model": disk.model, "size": disk.size, "areas": sorted(disk.areas()), "hidden": disk.hidden(), "layout": rows, "problem": small}
+
+
+def main():
+    what = sys.argv[1] if len(sys.argv) == 2 else ""
+    free, careful = {"info": info, "shared": shared}, {"create": create, "find": find, "reset": reset, "password": change, "finish": finish}
+    if what not in {**free, **careful}:
+        sys.exit(__doc__)
+    try:
+        if what in free:
+            said = free[what]()
+        else:
+            if mode() not in ("setup", "manage"):
+                raise Trouble("Restart and choose More, then Reset or Change Password.")
+            said = careful[what](**json.loads(sys.stdin.read() or "{}"))
+    except Trouble as e:
+        said = {"error": str(e)}
+    except Exception as e:
+        print(f"saved {what}: {e}", file=sys.stderr)
+        said = {"error": f"Something went wrong. {e}"}
+    print(json.dumps(said))
+    sys.exit("error" in said)
+
+
+if __name__ == "__main__":
+    main()

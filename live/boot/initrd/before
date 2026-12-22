@@ -1,0 +1,125 @@
+#!/bin/sh
+# Runs before Ubuntu's boot scripts look at any drive. Works out what kind of
+# session this is, locks what it shouldn't touch, and for one that keeps things,
+# asks for the password and opens the saved area.
+#
+#   keep     changes go to this system's own encrypted area
+#   clean    changes stay in memory; saved areas and shared storage can't be written
+#   manage   a clean session that may set up, reset or change the saved areas
+#   setup    what "keep" turns into when nothing has been set up yet
+[ "$1" = prereqs ] && exit 0
+
+said() {
+	for word in $(cat /proc/cmdline); do
+		case $word in "$1"=*) echo "${word#*=}" ;; esac
+	done
+}
+kit() {
+	tool=$1
+	shift
+	DM_DISABLE_UDEV=1 /usr/lib/tail/kit/ld.so --library-path /usr/lib/tail/kit "/usr/lib/tail/kit/$tool" "$@"
+}
+splash() { plymouth --ping 2>/dev/null; }
+tell() {
+	if splash; then plymouth display-message --text="$1"; else echo "$1" > /dev/console; fi
+}
+ask() {
+	if splash; then
+		plymouth ask-for-password --prompt="Password"
+	else
+		printf 'Password: ' > /dev/console
+		stty -echo < /dev/console
+		read -r typed < /dev/console
+		stty echo < /dev/console
+		echo > /dev/console
+		printf %s "$typed"
+	fi
+}
+
+mode=$(said tail.mode)
+system=$(said username)
+mkdir -p /run/tail
+
+# A hard drive on a USB cable can take a while to show up.
+tries=0
+until [ -e /dev/disk/by-label/TAIL ] || [ $tries -ge 60 ]; do
+	sleep 0.5
+	tries=$((tries + 1))
+done
+udevadm settle --timeout=8
+part=$(readlink -f "/sys/class/block/$(basename "$(readlink -f /dev/disk/by-label/TAIL)")")
+disk=$part
+[ -e "$part/partition" ] && disk=${part%/*}
+echo "$disk" > /run/tail/disk
+
+saved=
+for p in "$disk"/*/partition; do
+	name=${p%/partition}
+	name=${name##*/}
+	[ "$(blkid -p -o value -s LABEL "/dev/$name" 2>/dev/null)" = "tail-$system" ] && saved=/dev/$name
+done
+[ "$mode" = keep ] && [ -z "$saved" ] && mode=setup
+echo "${mode:-clean}" > /run/tail/mode
+echo "$system" > /run/tail/system
+chmod 644 /run/tail/*
+
+for d in /sys/class/block/*; do
+	/usr/lib/sandbox/guard-disk "${d##*/}"
+done
+[ "$mode" = keep ] || exit 0
+
+for module in $(cat /usr/lib/tail/kit/modules); do
+	insmod "/usr/lib/tail/kit/$module"
+done
+tell "Your password, or the recovery key"
+until ask | tr -d "\n" | kit cryptsetup open --disable-locks --key-file=- "$saved" tail-saved; do
+	tell "That didn't work. Try again, or hold the power button to turn off."
+	sleep 1
+done
+tell ""
+
+# Pulling the plug mid-session leaves loose ends. This ties them up.
+kit e2fsck -p /dev/mapper/tail-saved
+[ $? -ge 4 ] && kit e2fsck -fy /dev/mapper/tail-saved
+
+# Changes made on top of one version of the system don't fit on top of another.
+# With a newer version underneath, start from it afresh, but bring along the home
+# folder and the networks it knows. The rest is set aside until the next time.
+mkdir -p /saved
+mount -t ext4 /dev/mapper/tail-saved /saved
+# The power can go at any point in this, so each step can tell whether it's done, and
+# nothing old is deleted until the move after it is marked as finished.
+old=/saved/before-update
+if ! cmp -s /usr/lib/tail/image /saved/tail/image; then
+	if [ -e /saved/tail/image ]; then
+		if [ ! -e $old/unfinished ]; then
+			rm -rf $old
+			mkdir -p $old
+			: > $old/unfinished
+			sync
+		fi
+		[ -e $old/upper ] || mv /saved/upper $old/upper
+		mkdir -p /saved/upper/etc
+		[ -e $old/upper/home ] && mv $old/upper/home /saved/upper/home
+		[ -e $old/upper/etc/NetworkManager ] && mv $old/upper/etc/NetworkManager /saved/upper/etc/NetworkManager
+		sync
+	fi
+	cp /usr/lib/tail/image /saved/tail/image.new
+	mv /saved/tail/image.new /saved/tail/image
+	sync
+fi
+rm -f $old/unfinished
+# Left half full by a cut in power, this would stop the system starting.
+rm -rf /saved/work
+umount /saved
+
+# Ubuntu's boot scripts read this file next. From here on, their question "where do
+# changes go?" has one answer, and they don't go looking anywhere else.
+cat >> /conf/param.conf <<'ANSWERS'
+export PERSISTENT=Yes NOPERSISTENT=
+find_cow_device() {
+	[ "$1" = "$(root_persistence_label)" ] && echo /dev/mapper/tail-saved
+}
+try_snap() { :; }
+ANSWERS
+exit 0

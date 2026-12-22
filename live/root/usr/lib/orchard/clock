@@ -1,0 +1,65 @@
+#!/usr/bin/python3 -I
+"""Keeps the clock right without disturbing Windows.
+
+Windows leaves local time in the PC's hardware clock. Once the internet has told
+us the real time, the difference between the two is the time zone, so there's
+no need to ask, or to look up where the PC is. The hardware clock is never set.
+
+    clock         work the zone out, unless one has been chosen
+    clock set X   choose one
+"""
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LINK, CHOSEN = Path("/etc/localtime"), Path("/var/lib/orchard-zone")
+ZONES = Path("/usr/share/zoneinfo")
+# Offsets with no whole-hour name of their own, in minutes.
+ODD = {-570: "Pacific/Marquesas", -210: "America/St_Johns", 210: "Asia/Tehran", 270: "Asia/Kabul", 330: "Asia/Kolkata", 345: "Asia/Kathmandu", 390: "Asia/Yangon", 525: "Australia/Eucla", 570: "Australia/Darwin", 630: "Australia/Adelaide", 765: "Pacific/Chatham"}
+
+
+def zone_for(ahead):
+    """`ahead` is seconds between the hardware clock and real time."""
+    minutes = round(ahead / 900) * 15
+    if abs(ahead - minutes * 60) > 200 or not -720 <= minutes <= 840:
+        return None
+    if minutes % 60:
+        return ODD.get(minutes)
+    # These names count the other way: Etc/GMT-3 is three hours ahead.
+    return f"Etc/GMT{-minutes // 60:+d}" if minutes else "Etc/UTC"
+
+
+def use(zone):
+    if not (ZONES / zone).resolve().is_relative_to(ZONES) or not (ZONES / zone).is_file():
+        sys.exit(f"No such time zone: {zone}")
+    spare = LINK.with_name("localtime.new")
+    spare.unlink(missing_ok=True)
+    spare.symlink_to(ZONES / zone)
+    spare.replace(LINK)
+    Path("/etc/timezone").write_text(f"{zone}\n")
+
+
+def work_out():
+    if CHOSEN.exists():
+        return
+    while subprocess.run(["timedatectl", "show", "-P", "NTPSynchronized"], capture_output=True, text=True).stdout.strip() != "yes":
+        time.sleep(5)
+    try:
+        hardware = int(Path("/sys/class/rtc/rtc0/since_epoch").read_text())
+    except (OSError, ValueError):
+        return
+    zone = zone_for(hardware - time.time())
+    if zone and not os.readlink(LINK).endswith(f"/{zone}"):
+        use(zone)
+        # Programs only read the zone as they start. The desktop comes straight back.
+        subprocess.run(["pkill", "-x", "orchard"])
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["set"] and len(sys.argv) == 3:
+        use(sys.argv[2])
+        CHOSEN.touch()
+    else:
+        work_out()

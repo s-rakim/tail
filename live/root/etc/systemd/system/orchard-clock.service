@@ -1,0 +1,9 @@
+[Unit]
+Description=Work out the time zone
+After=chrony.service
+
+[Service]
+ExecStart=/usr/lib/orchard/clock
+
+[Install]
+WantedBy=multi-user.target

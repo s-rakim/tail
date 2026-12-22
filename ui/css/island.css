@@ -1,0 +1,380 @@
+body {
+  display: flex;
+  justify-content: center;
+  color: #fff;
+  --ink-2: rgb(255 255 255 / 0.62);
+  --ink-3: rgb(255 255 255 / 0.5);
+  --fill: rgb(255 255 255 / 0.12);
+  --fill-2: rgb(255 255 255 / 0.22);
+  --timer: #ffb340;
+}
+.island,
+.moon {
+  position: relative;
+  flex: none;
+  background: #000;
+}
+.island {
+  width: var(--w);
+  height: var(--h);
+  border-radius: 0 0 var(--r) var(--r);
+  transition:
+    width 520ms var(--spring),
+    height 520ms var(--spring),
+    border-radius 300ms var(--ease-out),
+    box-shadow 300ms ease;
+}
+.island.big {
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.36);
+}
+/* Closing shouldn't wobble: a notch that dips under its own size looks broken. */
+.island.small {
+  transition-timing-function: var(--ease-out), var(--ease-out), var(--ease-out), ease;
+  transition-duration: 340ms;
+}
+/* The curves where the notch meets the top of the screen. */
+.notch .island::before,
+.notch .island::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  background: radial-gradient(circle at 0 100%, transparent 8.6px, #000 9px);
+}
+.notch .island::before {
+  right: calc(100% - 0.5px);
+}
+.notch .island::after {
+  left: calc(100% - 0.5px);
+  transform: scaleX(-1);
+}
+.pill .island {
+  margin-top: 4px;
+  border-radius: var(--r);
+}
+.moon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 4px 0 0 8px;
+  border-radius: 50%;
+  transition:
+    opacity 200ms ease,
+    transform 480ms var(--spring);
+}
+.notch .moon {
+  margin-left: 14px;
+}
+.moon:not(.on) {
+  position: absolute;
+  opacity: 0;
+  transform: translateX(-26px) scale(0.6);
+  pointer-events: none;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: 0;
+  filter: blur(5px);
+  transform: scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 130ms ease,
+    filter 130ms ease,
+    transform 160ms ease;
+}
+.view.on {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 260ms 90ms ease,
+    filter 260ms 90ms ease,
+    transform 420ms 40ms var(--ease-out);
+}
+
+.compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 11px;
+}
+.art {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #333 center / cover;
+}
+.bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  color: var(--tone, #fff);
+}
+.bars i {
+  width: 2.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.22);
+}
+.playing .bars i {
+  animation: beat 900ms ease-in-out infinite alternate;
+}
+.playing .bars i:nth-child(2) {
+  animation-duration: 620ms;
+  animation-delay: -300ms;
+}
+.playing .bars i:nth-child(3) {
+  animation-duration: 780ms;
+  animation-delay: -520ms;
+}
+.playing .bars i:nth-child(4) {
+  animation-duration: 540ms;
+  animation-delay: -130ms;
+}
+@keyframes beat {
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+}
+.level .sym {
+  display: block;
+  font-size: 19px;
+}
+.meter {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--fill-2);
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #fff;
+  transform: translateX(calc(var(--v) - 100%));
+  transition: transform 140ms var(--ease-out);
+}
+.level .num {
+  width: 26px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  font-weight: 500;
+}
+.note span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.note .sym {
+  font-size: 16px;
+}
+.note.good .num {
+  color: #32d74b;
+}
+.note.bad .num {
+  color: #ff6961;
+}
+
+.player {
+  display: grid;
+  grid-template: "art words bars" auto "seek seek seek" auto "keys keys keys" 1fr / 56px 1fr auto;
+  gap: 11px 13px;
+  align-items: center;
+  padding: 18px 22px 12px;
+}
+.notch .player {
+  padding-top: 24px;
+}
+.player .art {
+  grid-area: art;
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+}
+.words {
+  grid-area: words;
+  min-width: 0;
+}
+.words b,
+.words span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.words b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.words span {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.player .bars {
+  grid-area: bars;
+  height: 20px;
+}
+.seek {
+  display: grid;
+  grid-area: seek;
+  grid-template-columns: 36px 1fr 40px;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.seek span:last-child {
+  text-align: right;
+}
+.seek .slider {
+  --accent: #fff;
+}
+.seek .slider::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -4px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.seek:hover .slider::-webkit-slider-thumb {
+  opacity: 1;
+}
+.keys {
+  display: flex;
+  grid-area: keys;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.key {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border-radius: 14px;
+  font-size: 25px;
+  transition:
+    background-color 120ms ease,
+    transform 150ms var(--ease-out);
+}
+.key.wide {
+  font-size: 31px;
+}
+.key:hover {
+  background: var(--fill);
+}
+.key:active {
+  transform: scale(0.95);
+}
+
+.idle {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 13px;
+  padding: 16px 20px 17px;
+}
+.idle header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 3px;
+}
+.idle b {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.idle header span {
+  color: var(--ink-2);
+}
+.chips {
+  display: flex;
+  gap: 8px;
+}
+.chips .btn {
+  flex: 1;
+  min-height: 32px;
+  border-radius: 16px;
+}
+
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px 0 18px;
+}
+.pill .countdown {
+  padding-top: 0;
+}
+.countdown b {
+  flex: 1;
+  color: var(--timer);
+  font-size: 36px;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  text-align: right;
+}
+.round {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--fill);
+  font-size: 22px;
+  transition: transform 150ms var(--ease-out);
+}
+.round:active {
+  transform: scale(0.95);
+}
+.round.go {
+  background: rgb(255 159 10 / 0.26);
+  color: var(--timer);
+}
+.ring {
+  display: block;
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke: rgb(255 159 10 / 0.3);
+  stroke-width: 3;
+}
+.ring circle + circle {
+  stroke: #ff9f0a;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--v));
+}
+.compact .num {
+  color: var(--timer);
+  font-weight: 500;
+}

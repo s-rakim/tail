@@ -1,0 +1,48 @@
+#!/bin/sh
+# Makes a drive read-only, so nothing run here can touch what it shouldn't. Takes a
+# name like "sda" or "nvme0n1p3".
+#
+# The PC's own drives are always locked. On the disk this system started from, it
+# depends on the session: see boot/initrd/before. Other USB drives and SD cards are
+# left alone.
+name=$1
+whole=
+[ -b "/dev/$name" ] || exit 0
+case $name in loop*|ram*|zram*|sr*|dm-*|md*|fd*) exit 0 ;; esac
+
+here=$(readlink -f "/sys/class/block/$name")
+disk=$here
+[ -e "$here/partition" ] && disk=${here%/*}
+label() { blkid -p -o value -s LABEL "/dev/$1" 2>/dev/null; }
+# The name in the disk's index. Renaming the drive in Windows doesn't change it.
+area() { sed -n 's/^PARTNAME=//p' "/sys/class/block/$1/uevent"; }
+
+# In the first moments nobody knows yet what kind of session this is, and everything
+# gets locked. So being allowed has to undo that.
+allow() {
+	blockdev --setrw "/dev/$name" 2>/dev/null
+	exit 0
+}
+
+if [ "$disk" = "$(cat /run/tail/disk 2>/dev/null)" ]; then
+	case $(cat /run/tail/mode) in
+	setup|manage) allow ;;
+	keep)
+		case $(area "$name") in "tail-$(cat /run/tail/system)"|Shared) allow ;; esac
+		# Marking the whole disk read-only would cover every area on it, the one in
+		# use too. The second lock can tell them apart, so it does this one alone.
+		[ "$here" = "$disk" ] && whole=yes
+		;;
+	esac
+else
+	case $disk in */usb[0-9]*) exit 0 ;; esac
+	[ "$(cat "$disk/removable" 2>/dev/null)" = 1 ] && exit 0
+	[ "$(cat "$disk/device/type" 2>/dev/null)" = SD ] && exit 0
+	[ "$(label "${disk##*/}")" = TAIL ] && exit 0
+fi
+
+if [ -n "$whole" ]; then blockdev --setrw "/dev/$name" 2>/dev/null; else blockdev --setro "/dev/$name"; fi
+# Once the full system is up there's a second lock, which even an administrator
+# can't lift by accident. See lock-writes.
+[ -e /sys/fs/bpf/sandbox-locked ] && exec /usr/lib/sandbox/lock-writes add "$name"
+exit 0

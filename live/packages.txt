@@ -1,0 +1,22 @@
+# What Orchard adds to Ubuntu's own desktop. One line per job.
+
+# Screen and windows
+xserver-xorg-core xserver-xorg-input-libinput xinit xauth x11-xserver-utils x11-xkb-utils mesa-utils
+xfwm4 xfdesktop4 xfce4-settings xfce4-notifyd xfconf picom mate-polkit gnome-themes-extra
+xss-lock i3lock
+libwebkit2gtk-4.1-0 xdg-desktop-portal-gtk
+
+# Sound, network and Bluetooth
+pulseaudio-utils pavucontrol blueman rfkill curl
+
+# Apps Ubuntu's desktop doesn't come with
+firefox mpv mpv-mpris xfce4-screenshooter
+
+# Running and testing other people's apps
+winehq-stable winetricks bubblewrap xdg-dbus-proxy libfuse2t64 git 7zip unzip cabextract strace lsof
+
+# Room for bigger apps when the session lives in memory
+systemd-zram-generator
+
+# Looks
+fonts-inter fonts-liberation

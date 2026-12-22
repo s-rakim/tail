@@ -1,0 +1,26 @@
+/* Red, yellow and green window buttons for apps that draw their own title bar. */
+headerbar button.titlebutton,
+.titlebar button.titlebutton,
+windowcontrols > button {
+	min-width: 12px;
+	min-height: 12px;
+	margin: 11px 4px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	box-shadow: none;
+	background-image: none;
+	color: transparent;
+}
+windowcontrols > button > image {
+	min-width: 12px;
+	min-height: 12px;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+}
+headerbar button.titlebutton.close, .titlebar button.titlebutton.close, windowcontrols > button.close { background-color: #ff5f57; }
+headerbar button.titlebutton.minimize, .titlebar button.titlebutton.minimize, windowcontrols > button.minimize { background-color: #febc2e; }
+headerbar button.titlebutton.maximize, .titlebar button.titlebutton.maximize, windowcontrols > button.maximize { background-color: #28c840; }
+headerbar button.titlebutton:backdrop, .titlebar button.titlebutton:backdrop, windowcontrols > button:backdrop { background-color: rgba(128, 128, 128, 0.35); }
+headerbar button.titlebutton:hover, .titlebar button.titlebutton:hover, windowcontrols > button:hover { color: rgba(0, 0, 0, 0.6); }

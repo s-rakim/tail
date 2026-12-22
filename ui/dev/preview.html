@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Orchard preview</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #223; }
+  body { background-size: cover; background-position: center; }
+  iframe { position: absolute; border: 0; background: transparent; color-scheme: normal; }
+  [hidden] { display: none; }
+</style>
+<script type="module">
+  import { hub } from "./demo.js";
+  const [W, H] = [innerWidth, innerHeight];
+  const wall = (u) => (document.body.style.backgroundImage = `url(${new URL(u, new URL("demo.js", location.href))})`);
+  wall(hub.wall());
+  hub.on("demo-wall", wall);
+  const add = (name, x, y, w, h, hidden, z, hash = "") => {
+    const f = document.createElement("iframe");
+    f.src = `../${name}.html${hash}`; f.id = name; f.hidden = hidden;
+    Object.assign(f.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, zIndex: z });
+    document.body.append(f);
+    return f;
+  };
+  const want = new URLSearchParams(location.search);
+  add("menubar", 0, 0, W, 32, false, 5);
+  add("dock", 0, H - 180, W, 180, false, 4);
+  add("island", (W - 620) / 2, 0, 620, 260, false, 6);
+  const views = {
+    popover: add("popover", 0, 0, 10, 10, false, 9),
+    spotlight: add("spotlight", (W - 760) / 2, H * 0.16, 760, 560, true, 8),
+    launchpad: add("launchpad", 0, 0, W, H, true, 7),
+  };
+  views.popover.style.visibility = "hidden";
+  hub.on("demo-popover", () => views.popover.contentWindow.focus());
+  hub.on("demo-popover", ({ x, y, w, h }) => Object.assign(views.popover.style, { left: `${Math.max(0, Math.min(x, W - w))}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, visibility: "visible" }));
+  hub.on("demo-close", (v) => (v === "popover" ? (views.popover.style.visibility = "hidden") : (views[v].hidden = true)));
+  const show = (v) => { views[v].hidden = !views[v].hidden; if (!views[v].hidden) hub.say("shown"); };
+  hub.on("demo-toggle", show);
+  hub.on("demo-settings", (pane) => { document.getElementById("settings")?.remove(); add("settings", (W - 860) / 2, 80, 860, 640, false, 5, `#${pane}`).style.borderRadius = "14px"; });
+  if (want.has("settings")) hub.say("demo-settings", want.get("settings"));
+</script>

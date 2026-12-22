@@ -1,0 +1,7 @@
+# Drives that turn up after start-up get locked too. See guard-disk.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL!="loop*|ram*|zram*|sr*|dm-*", RUN+="/usr/lib/sandbox/guard-disk %k"
+# The system itself and its saved areas aren't drives to browse. Shared storage is
+# opened by tail-shared.service.
+SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="TAIL|tail-*|tail_*", ENV{UDISKS_IGNORE}="1"
+SUBSYSTEM=="block", ENV{DM_NAME}=="tail-*", ENV{UDISKS_IGNORE}="1"
+SUBSYSTEM=="block", KERNEL=="loop*", ATTR{loop/backing_file}=="*/casper/*", ENV{UDISKS_IGNORE}="1"

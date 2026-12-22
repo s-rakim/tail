@@ -1,0 +1,118 @@
+body {
+  color: #fff;
+}
+.pad {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.24) 0 0),
+    var(--wall, none) center / 100% 100%,
+    #33363f;
+}
+.pad.fresh {
+  animation: rise 240ms var(--ease-out);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+.find {
+  position: relative;
+  width: 240px;
+  margin-top: max(52px, 6vh);
+}
+.find .sym {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  font-size: 15px;
+  opacity: 0.8;
+}
+.find input {
+  width: 100%;
+  height: 31px;
+  padding: 0 12px 0 32px;
+  border: 0;
+  border-radius: 16px;
+  outline: 0;
+  background: rgb(255 255 255 / 0.18);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.3);
+  user-select: text;
+}
+.find input::placeholder {
+  color: rgb(255 255 255 / 0.72);
+}
+.find input:focus {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.65);
+}
+.pages {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.page {
+  display: grid;
+  flex: 0 0 100%;
+  grid-template: repeat(var(--rows), 1fr) / repeat(var(--cols), 1fr);
+  padding: 3vh 9vw 2vh;
+  scroll-snap-align: start;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  outline-offset: -6px;
+  border-radius: 20px;
+}
+.cell .icon {
+  width: clamp(56px, 9.6vh, 104px);
+  transition: filter 120ms ease;
+}
+.cell:active .icon {
+  filter: brightness(0.7);
+}
+.cell span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+}
+.dots {
+  display: flex;
+  min-height: 24px;
+  margin-bottom: 26px;
+}
+.dots button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.36);
+}
+.dots [aria-current="true"] i {
+  background: #fff;
+}
+.empty {
+  place-self: center;
+  grid-area: 1 / 1 / -1 / -1;
+  font-size: 15px;
+}

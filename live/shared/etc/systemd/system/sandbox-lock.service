@@ -1,0 +1,14 @@
+[Unit]
+Description=Lock the PC's own drives against every program
+DefaultDependencies=no
+After=systemd-udev-trigger.service
+Before=sysinit.target
+RequiresMountsFor=/sys/fs/bpf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/sandbox/lock-writes start
+
+[Install]
+WantedBy=sysinit.target

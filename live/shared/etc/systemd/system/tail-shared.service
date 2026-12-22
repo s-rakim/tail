@@ -1,0 +1,13 @@
+[Unit]
+Description=Open the shared storage
+After=systemd-udev-settle.service sandbox-lock.service
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/tail/saved shared
+ExecStop=-/usr/bin/umount /media/Shared
+
+[Install]
+WantedBy=multi-user.target

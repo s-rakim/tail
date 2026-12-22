@@ -1,0 +1,117 @@
+body {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  color: #fff;
+  font-weight: 500;
+}
+:root[data-menu="light"] body {
+  text-shadow: 0 0 6px rgb(0 0 0 / 0.28);
+}
+:root[data-menu="dark"] body {
+  color: rgb(0 0 0 / 0.86);
+}
+.strip {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  box-shadow: none;
+  --r: 0;
+}
+.strip::after {
+  display: none;
+}
+:root[data-strip] body {
+  color: var(--ink);
+  text-shadow: none;
+}
+.side {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+.side.end {
+  justify-content: flex-end;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.item[hidden] {
+  display: none;
+}
+.item[aria-expanded="true"] {
+  background: rgb(255 255 255 / 0.24);
+}
+:root[data-menu="dark"] .item[aria-expanded="true"] {
+  background: rgb(0 0 0 / 0.12);
+}
+.item .sym {
+  font-size: 17px;
+}
+.item.logo .sym {
+  font-size: 19px;
+}
+.item.app-name {
+  font-weight: 700;
+}
+.end .item {
+  padding: 0 7px;
+}
+.battery {
+  position: relative;
+  width: 25px;
+  height: 12px;
+  margin-right: 2px;
+  border: 1.2px solid color-mix(in srgb, currentColor 48%, transparent);
+  border-radius: 4px;
+}
+.battery::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: -3.4px;
+  width: 1.6px;
+  height: 4px;
+  border-radius: 0 1px 1px 0;
+  background: color-mix(in srgb, currentColor 55%, transparent);
+}
+.battery i {
+  display: block;
+  width: calc(var(--p) * 1%);
+  min-width: 2px;
+  height: 100%;
+  border: 1.2px solid transparent;
+  border-radius: 3px;
+  background: currentColor;
+  background-clip: padding-box;
+}
+.battery.low i {
+  background-color: var(--red);
+}
+.battery.power i {
+  background-color: var(--green);
+}
+.battery .sym {
+  position: absolute;
+  inset: -3px 0 0 4px;
+  font-size: 15px;
+  color: #fff;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6));
+}
+
+.kept {
+  display: flex;
+}
+.kept img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}

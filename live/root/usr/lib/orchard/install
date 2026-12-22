@@ -1,0 +1,17 @@
+#!/bin/sh
+# Installs one Debian package and what it needs, or Java. Run through pkexec, which
+# asks for the password first.
+set -eu
+echo "Installing"
+case $1 in
+java) set -- default-jre ;;
+/*.deb) [ -f "$1" ] ;;
+*) echo "Not a package: $1" >&2; exit 2 ;;
+esac
+export DEBIAN_FRONTEND=noninteractive
+set -- -y --allow-downgrades -o DPkg::Lock::Timeout=90 -- "$1"
+# A dry run first: most packages need nothing that isn't here already, and those
+# install without the internet.
+apt-get install -s "$@" > /dev/null 2>&1 ||
+	apt-get update -qq -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 || true
+exec apt-get install "$@"

@@ -1,0 +1,231 @@
+#!/usr/bin/python3 -I
+"""The window for setting up, resetting and changing the saved areas. Starts with
+the desktop, and only shows itself in a session that's for that. In one that keeps
+things, it stays out of sight and says so when room runs low."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+MODE = Path("/run/tail/mode").read_text().strip() if Path("/run/tail/mode").exists() else ""
+LOW = 5 * 10**9
+
+
+def watch():
+    told = 0
+    while True:
+        free = shutil.disk_usage("/").free
+        if free < LOW and time.time() - told > 6 * 3600:
+            subprocess.run(["notify-send", "-u", "critical", "Almost out of room", f"{free / 1e9:.1f} GB left for apps and files. Move some to Shared, or delete what you don’t need. If it fills up completely, this system may not start."])
+            told = time.time()
+        time.sleep(300)
+
+
+if MODE == "keep":
+    watch()
+if MODE not in ("setup", "manage"):
+    sys.exit()
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
+
+NAMES = {"orchard": "Orchard", "ubuntu": "Ubuntu"}
+gb = lambda n: f"{n / 1e9:.0f} GB"
+
+
+def ask(what, **details):
+    r = subprocess.run(["pkexec", "/usr/lib/tail/saved", what], input=json.dumps(details), capture_output=True, text=True)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"error": f"Something went wrong. {r.stderr.strip()[-300:]}"}
+
+
+class Window(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Set Up This Disk", default_width=560, default_height=740)
+        self.pages = Adw.NavigationView()
+        self.set_content(self.pages)
+        self.info = ask("info")
+        if self.info.get("error"):
+            self.push(self.status("dialog-error-symbolic", "Couldn’t read the disk", self.info["error"]))
+        elif self.info["hidden"]:
+            self.push(self.found())
+        elif MODE == "manage" and any(a.startswith("tail-") for a in self.info["areas"]):
+            self.push(self.manage())
+        elif self.info["problem"]:
+            self.push(self.status("drive-harddisk-symbolic", "Not enough room", self.info["problem"] + " You can still use this session. It forgets everything when you shut down."))
+        else:
+            self.push(self.create())
+
+    # Building blocks
+    def page(self, title, *parts, wide=False):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=18, margin_bottom=24, margin_start=24, margin_end=24)
+        for p in parts:
+            box.append(p)
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(Gtk.ScrolledWindow(child=Adw.Clamp(child=box, maximum_size=480), hscrollbar_policy=Gtk.PolicyType.NEVER))
+        return Adw.NavigationPage(title=title, child=view)
+
+    def push(self, page):
+        self.pages.push(page)
+
+    def text(self, words, *classes):
+        return Gtk.Label(label=words, wrap=True, xalign=0, css_classes=list(classes))
+
+    def button(self, words, act, *classes):
+        b = Gtk.Button(label=words, halign=Gtk.Align.CENTER, css_classes=["pill", *classes])
+        b.connect("clicked", lambda *_: act())
+        return b
+
+    def fields(self, *names):
+        group, rows = Adw.PreferencesGroup(), []
+        for n in names:
+            rows.append(Adw.PasswordEntryRow(title=n))
+            group.add(rows[-1])
+        return group, rows
+
+    def status(self, icon, title, words, *buttons):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for b in buttons:
+            box.append(b)
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar())
+        view.set_content(Adw.StatusPage(icon_name=icon, title=title, description=GLib.markup_escape_text(words), child=box))
+        return Adw.NavigationPage(title=title, child=view, can_pop=False)
+
+    def work(self, words, what, then, problem, **details):
+        """Runs something slow behind a "please wait" page."""
+        spin = Adw.Spinner(width_request=48, height_request=48)
+        wait = self.status("", words, "Keep the disk plugged in.", spin)
+        self.push(wait)
+        self.set_deletable(False)
+
+        def done(said):
+            self.set_deletable(True)
+            self.pages.pop_to_page(back)
+            if said.get("error"):
+                problem.set_label(said["error"])
+                problem.set_visible(True)
+            else:
+                then(said)
+
+        back = self.pages.get_previous_page(wait)
+        threading.Thread(target=lambda: GLib.idle_add(done, ask(what, **details)), daemon=True).start()
+
+    def trouble(self):
+        return Gtk.Label(wrap=True, xalign=0, visible=False, css_classes=["error"])
+
+    def restart(self, words="Restart Now"):
+        return self.button(words, lambda: subprocess.Popen(["systemctl", "reboot"]), "suggested-action")
+
+    # Pages
+    def create(self):
+        rows = self.info["layout"]
+        areas = Adw.PreferencesGroup(title="What goes on the disk", description=f"{self.info['model'] or 'This disk'}, {gb(self.info['size'])}")
+        for key, title, words in (("tail-orchard", "Orchard", "Apps, files and settings, encrypted"), ("tail-ubuntu", "Ubuntu", "Kept apart from Orchard, encrypted"), ("Shared", "Shared", "Opens in both, and in Windows. Not encrypted")):
+            row = Adw.ActionRow(title=title, subtitle=words)
+            row.add_suffix(Gtk.Label(label=gb(rows[key]), css_classes=["dim-label", "numeric"]))
+            areas.add(row)
+        group, (one, two) = self.fields("Password", "Password again")
+        group.set_title("Choose a password")
+        group.set_description("You’ll type it each time you start Orchard or Ubuntu. That screen uses a US keyboard, so plain letters and digits are safest.")
+        problem = self.trouble()
+
+        def go():
+            problem.set_visible(False)
+            words = "The two passwords don’t match." if one.get_text() != two.get_text() else "Use at least 8 characters." if len(one.get_text()) < 8 else ""
+            if words:
+                problem.set_label(words)
+                problem.set_visible(True)
+                return
+            self.work("Setting up the disk", "create", lambda said: self.push(self.recovery(said["recovery"])), problem, password=one.get_text())
+
+        two.connect("entry-activated", lambda *_: go())
+        return self.page("Set Up This Disk", self.text("From now on, Orchard and Ubuntu can remember everything between restarts. A Clean Session still forgets, whenever you want one.", "body"),
+                         group, problem, areas, self.text("Anything saved on this disk before is erased. Your PC’s own drive isn’t touched.", "dim-label"),
+                         self.button("Set Up", go, "suggested-action"), self.button("Not Now", self.close))
+
+    def recovery(self, key):
+        parts = key.split("-")
+        lines = "-".join(parts[:4]) + "-\n" + "-".join(parts[4:])
+        shown = Gtk.Label(label=lines, selectable=True, justify=Gtk.Justification.CENTER, css_classes=["title-3", "monospace"])
+        card = Gtk.Box(css_classes=["card"], hexpand=True)
+        shown.set_hexpand(True)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(shown, f"set_margin_{side}")(18)
+        card.append(shown)
+        sure = Gtk.CheckButton(label="I’ve written it down somewhere safe")
+        finish = self.restart("Restart and Start Saving")
+        finish.set_sensitive(False)
+        sure.connect("toggled", lambda *_: finish.set_sensitive(sure.get_active()))
+        page = self.page("Your Recovery Key", self.text("If you ever forget your password, this is the only other way in. It’s shown just this once.", "body"), card,
+                         self.text("Write it on paper or take a photo of it. Type it with the dashes, at the same screen as your password. Anyone who has it can open your saved data.", "dim-label"), sure, finish)
+        page.set_can_pop(False)
+        return page
+
+    def found(self):
+        problem = self.trouble()
+        keep = lambda: self.work("Bringing back your data", "find", lambda _: self.push(self.done("Your data is back", "Restart and choose Orchard or Ubuntu. Your password is the same as before.")), problem)
+        page = self.status("drive-harddisk-symbolic", "Your saved data is still here", "A newer version of the system was put on this disk. Your files and settings can carry over. Apps you installed from a .deb need installing again.",
+                           self.button("Keep My Data", keep, "suggested-action"), self.button("Start Over…", lambda: self.push(self.create())), problem)
+        page.set_can_pop(True)
+        return page
+
+    def done(self, title, words):
+        return self.status("object-select-symbolic", title, words, self.restart())
+
+    def manage(self):
+        group = Adw.PreferencesGroup()
+
+        def add(title, words, make):
+            row = Adw.ActionRow(title=title, subtitle=words, activatable=True)
+            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+            row.connect("activated", lambda *_: self.push(make()))
+            group.add(row)
+
+        for system, name in NAMES.items():
+            add(f"Reset {name}", f"Erases {name}’s apps, files and settings. Nothing else", lambda s=system: self.reset(s))
+        add("Change the Password", "Also for when you only have the recovery key", self.change)
+        add("Start Over", "Erases everything saved, Shared included", self.create)
+        return self.page("Saved Data", group)
+
+    def reset(self, system):
+        name = NAMES[system]
+        group, (word,) = self.fields("Your password")
+        problem = self.trouble()
+
+        def go():
+            problem.set_visible(False)
+            self.work(f"Resetting {name}", "reset", lambda _: self.push(self.done(f"{name} is like new", f"The next time you start {name}, it begins afresh.")), problem, password=word.get_text(), system=system)
+
+        return self.page(f"Reset {name}", self.text(f"Everything saved in {name} is erased for good: apps, files, sign-ins and settings. What’s in Shared stays.", "body"), group, problem, self.button(f"Erase and Reset {name}", go, "destructive-action"))
+
+    def change(self):
+        group, (old, one, two) = self.fields("Current password, or the recovery key", "New password", "New password again")
+        problem = self.trouble()
+
+        def go():
+            problem.set_visible(False)
+            if one.get_text() != two.get_text():
+                problem.set_label("The two new passwords don’t match.")
+                problem.set_visible(True)
+                return
+            self.work("Changing the password", "password", lambda _: self.push(self.done("Password changed", "It’s the same for Orchard and Ubuntu. The recovery key still works.")), problem, password=old.get_text(), new=one.get_text())
+
+        return self.page("Change the Password", group, problem, self.button("Change Password", go, "suggested-action"))
+
+
+app = Adw.Application(application_id="app.tail.setup")
+app.connect("activate", lambda a: (a.get_active_window() or Window(a)).present())
+app.run()
+# Closed without restarting: carry on as a Clean Session, with the disk locked again.
+ask("finish")

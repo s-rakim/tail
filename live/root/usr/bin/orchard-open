@@ -1,0 +1,323 @@
+#!/usr/bin/python3 -I
+"""Opens an app file whatever kind it is: Windows programs, AppImages, Debian
+packages, scripts. With no file, asks for one.
+
+    orchard-open [FILE...]
+    orchard-open --shortcut ID     something a Windows installer put in Launchpad
+
+What runs from here is being tested, so it doesn't get to see everything. See
+boxed()."""
+import hashlib
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HOME = Path.home()
+MODE = Path("/run/tail/mode").read_text().strip() if Path("/run/tail/mode").exists() else ""
+KEEPS = MODE == "keep"
+PASSWORD = "It’ll ask for your password." if KEEPS else "The password is: sandbox"
+SESSION = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+WINDOWS_PATH = re.compile(r"^[A-Za-z]:\\")
+# Tested apps live in a home folder of their own, which they see where yours would
+# be. Your settings, sign-ins and start-up files aren't in there, so there's nothing
+# to read, and nothing they leave behind is ever run by anything outside the box.
+TESTED = HOME / ".local/share/tested-apps"
+# Of your real home folder, this much is there as well.
+OPEN = ["Applications", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Public", "Templates", "Videos"]
+SHORTCUTS = HOME / ".local/share/applications/wine"
+# Parts of the desktop an app may talk to: Open and Save windows, notifications,
+# media keys, tray icons, and staying awake during a video.
+TALK = ["--talk=org.freedesktop.portal.*", "--talk=org.freedesktop.Notifications", "--talk=org.freedesktop.ScreenSaver", "--talk=org.a11y.Bus",
+        "--talk=org.kde.StatusNotifierWatcher", "--own=org.kde.StatusNotifierItem.*", "--own=org.mpris.MediaPlayer2.*"]
+
+
+def bus():
+    """A line to the desktop that only carries what's in TALK."""
+    folder = Path(tempfile.mkdtemp(prefix="orchard-app-", dir=SESSION))
+    ours, theirs = os.pipe()
+    proxy = subprocess.Popen(["xdg-dbus-proxy", f"--fd={theirs}", os.environ["DBUS_SESSION_BUS_ADDRESS"], str(folder / "bus"), "--filter", *TALK],
+                             pass_fds=[theirs], start_new_session=True)
+    os.close(theirs)
+    os.read(ours, 1)  # it's listening now
+    # It stops by itself once nothing holds the other end of this pipe, and the
+    # app is what holds it.
+    return folder / "bus", ours, proxy
+
+
+def reach(file):
+    """What has to be opened up for one particular file to run: its folder, so an app
+    can find what came with it. Not if that folder is private, or a whole drive."""
+    if file.is_relative_to(TESTED) or any(file.is_relative_to(HOME / d) for d in OPEN):
+        return []
+    folder = file.parent
+    if file.is_relative_to(HOME):
+        if folder != HOME or file.name.startswith("."):
+            complain(f"{file.name} is in a private folder. Move it to Downloads and open it from there.")
+        folder = file
+    elif os.path.ismount(folder):
+        folder = file
+    elif not any(file.is_relative_to(d) for d in ("/media", "/mnt", "/run/media", "/tmp")):
+        return []
+    return ["--bind", str(folder), str(folder)]
+
+
+def seen(file):
+    """Where a tested app finds this file."""
+    return HOME / file.relative_to(TESTED) if file.is_relative_to(TESTED) else file
+
+
+def boxed(args, file=None):
+    """The same command, with the limits put on. Everything looks normal from
+    inside, apart from what's named at the top of this file."""
+    path, line, _ = bus()
+    os.set_inheritable(line, True)
+    spare = TESTED / ".tmp"
+    spare.mkdir(parents=True, exist_ok=True)
+    mine = [a for d in OPEN if (HOME / d).is_dir() and not (HOME / d).is_symlink() for a in ("--bind", str(HOME / d), str(HOME / d))]
+    pass_ = Path(os.environ.get("XAUTHORITY", HOME / ".Xauthority"))
+    screen = ["--bind", "/tmp/.X11-unix", "/tmp/.X11-unix"] if Path("/tmp/.X11-unix").exists() else []
+    if pass_.is_file():
+        screen += ["--ro-bind", str(pass_), str(pass_)]
+    drives = [a for d in ("/media", "/mnt", "/run/media") if Path(d).is_dir() for a in ("--tmpfs", d)]
+    sound = [a for p in ("pulse", "pipewire-0") if (SESSION / p).exists() for a in ("--bind", str(SESSION / p), str(SESSION / p))]
+    return ["bwrap", "--dev-bind", "/", "/", "--bind", str(TESTED), str(HOME), *mine, "--bind", str(spare), "/tmp", *screen, *drives,
+            *(reach(file) if file else []),
+            "--tmpfs", str(SESSION), *sound, "--bind", str(path), str(SESSION / "bus"), "--tmpfs", "/run/dbus",
+            "--setenv", "DBUS_SESSION_BUS_ADDRESS", f"unix:path={SESSION}/bus",
+            # AppImages normally mount themselves, which takes rights they don't have
+            # in here. Unpacking works everywhere. And apps made with Electron insist
+            # on a box of their own, which can't go inside this one.
+            "--setenv", "APPIMAGE_EXTRACT_AND_RUN", "1", "--setenv", "ELECTRON_DISABLE_SANDBOX", "1",
+            "--chdir", str(seen(file).parent if file else HOME), "--", *args], line
+
+
+def zenity(*args):
+    # The first word is the name it goes by in the dock and menu bar.
+    return subprocess.run(["orchard-open", *args], executable="/usr/bin/zenity", capture_output=True, text=True)
+
+
+def complain(text):
+    zenity("--error", "--title=Orchard", f"--text={text}", "--no-markup")
+    sys.exit(1)
+
+
+def ask(text, yes):
+    return zenity("--question", "--title=Orchard", f"--text={text}", "--no-markup", f"--ok-label={yes}", "--cancel-label=Cancel").returncode == 0
+
+
+def notify(title, text=""):
+    subprocess.run(["notify-send", "-a", "Orchard", title, text])
+
+
+def choose():
+    r = zenity("--file-selection", "--title=Choose an app", "--file-filter=Apps | *.exe *.EXE *.msi *.MSI *.bat *.lnk *.AppImage *.appimage *.deb *.sh *.run *.jar", "--file-filter=All files | *")
+    return r.stdout.strip() or None
+
+
+def own(command):
+    """Gives a program its own place in the system's books. Otherwise it counts as
+    part of whatever opened it, and closing Finder would close it too."""
+    if (SESSION / "systemd/private").exists():
+        return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *command]
+    return command
+
+
+def start(args, file=None, limits=True, wait=8, after=None, **options):
+    """Runs a program, and says so if it falls over straight away. True once it has
+    finished by itself, None if it's still going. `after` is called every so often
+    while it runs, and once it's done."""
+    log = HOME / ".cache/orchard-last-app.log"
+    log.parent.mkdir(exist_ok=True)
+    if limits:
+        command, line = boxed(args, file)
+        options["cwd"] = "/"
+    else:
+        # The same files, by the names they have outside the box.
+        command, line = [str(file) if file and a == str(seen(file)) else a for a in args], None
+        options["cwd"] = file.parent if file else HOME
+        if "env" in options:
+            options["env"]["WINEPREFIX"] = str(TESTED / ".wine")
+    with log.open("wb") as out:
+        child = subprocess.Popen(own(command), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, pass_fds=[line] if limits else [], **options)
+    if limits:
+        os.close(line)
+    try:
+        code = child.wait(wait)
+    except subprocess.TimeoutExpired:
+        while after and child.poll() is None:
+            after()
+            time.sleep(4)
+        code = None
+    if after:
+        after()
+    if not code:
+        return None if code is None else True
+    tail = "\n".join(log.read_text(errors="replace").strip().splitlines()[-8:])
+    what = f"{Path(args[-1]).name or args[0]} stopped with an error ({code}).\n\n{tail}\n\n"
+    if limits and ask(f"{what}Apps opened this way can’t see your browser’s sign-ins or talk to the rest of the desktop, and a few won’t run like that. Try again without those limits?", "Run Without Limits"):
+        return start(args, file, False, wait, after, **options)
+    if not limits:
+        complain(f"{what}The full log is in .cache/orchard-last-app.log")
+    sys.exit(1)
+
+
+def wine(args, file=None, wait=8):
+    env = {**os.environ, "WINEDEBUG": os.environ.get("WINEDEBUG", "-all,err+all"), "WINEPREFIX": str(HOME / ".wine")}
+    return start(["wine", *args], file, wait=wait, after=publish, env=env)
+
+
+def made():
+    """Shortcuts that Windows installers made, by the name they go under here."""
+    base = TESTED / ".local/share/applications/wine"
+    return {f"{hashlib.sha256(str(f.relative_to(base)).encode()).hexdigest()[:16]}.desktop": f for f in base.rglob("*.desktop") if f.is_file()} if base.is_dir() else {}
+
+
+def publish():
+    """Puts those in Launchpad. The originals were written by the app being tested and
+    could say anything, so these are new ones that only borrow the name and picture,
+    and always lead back here."""
+    SHORTCUTS.mkdir(parents=True, exist_ok=True)
+    sources = made()
+    for name, source in sources.items():
+        if (SHORTCUTS / name).exists():
+            continue
+        said = dict(re.findall(r"^(Name|Icon|StartupWMClass)=(.*)$", source.read_text(errors="replace"), re.M))
+        icon = said.get("Icon", "")
+        found = [f for f in (TESTED / ".local/share/icons/hicolor").glob(f"*/apps/{icon}.png")] if re.fullmatch(r"[\w.-]+", icon) else []
+        lines = ["[Desktop Entry]", "Type=Application", f"Name={said.get('Name', source.stem)[:80]}", f"Exec=orchard-open --shortcut wine-{name}"]
+        if found:
+            lines.append(f"Icon={max(found, key=lambda f: f.stat().st_size)}")
+        if re.fullmatch(r"[\w .-]+", said.get("StartupWMClass", "")):
+            lines.append(f"StartupWMClass={said['StartupWMClass']}")
+        (SHORTCUTS / name).write_text("\n".join(lines) + "\n")
+    for old in SHORTCUTS.rglob("*.desktop"):
+        if old.name not in sources:
+            old.unlink()
+
+
+def install_windows(file):
+    """Runs an MSI, then helps find what it put in place: not every one adds a
+    shortcut."""
+    programs = TESTED / ".wine/drive_c"
+    look = lambda: (set(made()), {p for d in programs.glob("Program Files*") for p in d.iterdir()})
+    before = look()
+    if not wine(["msiexec", "/i", str(seen(file))], file, wait=None):
+        return
+    menu, folders = (now - was for now, was in zip(look(), before))
+    if menu:
+        notify("Installed", f"{file.stem} is ready. Look for it in Launchpad.")
+    elif folders:
+        notify("Installed", f"{file.stem} didn’t add a shortcut, so here’s its folder. Double-click the app in there.")
+        subprocess.Popen(["nautilus", str(folders.pop())], start_new_session=True)
+
+
+def shortcut(name):
+    """Runs one of the shortcuts Wine makes for installed Windows apps."""
+    file = made().get(name.removeprefix("wine-"))
+    text = file.read_text(errors="replace") if file else ""
+    line = re.search(r"^Exec=(.*)$", text, re.M)
+    if not line:
+        complain("That app isn’t installed any more.")
+    # Backslashes are doubled once for the file format, and once more for quoting.
+    args = [a for a in shlex.split(line[1].replace("\\\\", "\\")) if not re.fullmatch(r"%[a-zA-Z]", a)]
+    start(args, after=publish)
+
+
+def as_admin(what, text, *targets):
+    """Installs with full rights. The system asks for the password first."""
+    job = subprocess.Popen(["pkexec", "/usr/lib/orchard/install", *targets], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # It says something as soon as it's allowed to start. A progress window any
+    # earlier would take the keyboard away from the password.
+    first = job.stdout.readline()
+    if not first or job.poll() in (126, 127):  # Cancel, or the wrong password
+        sys.exit(1)
+    bar = subprocess.Popen(["orchard-open", "--progress", "--pulsate", "--auto-close", "--no-cancel", "--title=Orchard", f"--text={text}"], executable="/usr/bin/zenity", stdin=subprocess.PIPE)
+    said = job.stdout.read()
+    bar.stdin.close()
+    if job.wait():
+        tail = "\n".join((first + said).strip().splitlines()[-8:])
+        complain(f"Couldn’t install {what}.\n\n{tail}")
+
+
+def install_package(file):
+    if ask(f"Install {file.name}? Packages like this get full control of the system. {PASSWORD}", "Install"):
+        as_admin(file.name, f"Installing {file.name}…", str(file))
+        notify("Installed", f"{file.name} is ready. Look for it in Launchpad.")
+
+
+def java(file):
+    if not shutil.which("java"):
+        if not ask(f"{file.name} needs Java, about 200 MB. Install it? {PASSWORD}", "Install Java"):
+            return
+        as_admin("Java", "Installing Java…", "java")
+    start(["java", "-jar", str(seen(file))], file)
+
+
+def runnable(file):
+    """Files on a Windows drive can't be marked as programs, so run a copy."""
+    try:
+        file.chmod(file.stat().st_mode | 0o111)
+    except OSError:
+        pass
+    if os.access(file, os.X_OK):
+        return file
+    copy = HOME / "Applications" / file.name
+    copy.parent.mkdir(exist_ok=True)
+    shutil.copyfile(file, copy)
+    copy.chmod(0o755)
+    return copy
+
+
+def in_terminal(file):
+    then_wait = '"$@"; printf "\\nFinished. Press Enter to close this window."; read _'
+    command, line = boxed([str(seen(file))], file)
+    # Terminal closes whatever it's handed when it starts the script, so the line
+    # to the desktop is kept open from here for as long as the window is.
+    subprocess.run(own(["ptyxis", "--standalone", "-d", str(file.parent), "--", "sh", "-c", then_wait, "sh", *command]), start_new_session=True)
+    os.close(line)
+
+
+def open_app(what):
+    if WINDOWS_PATH.match(what):
+        return wine([what])
+    file = Path(what).resolve()
+    if not file.is_file():
+        complain(f"{what} isn’t there any more.")
+    kind = file.suffix.lower()
+    if kind == ".exe":
+        return wine([str(seen(file))], file)
+    if kind == ".msi":
+        return install_windows(file)
+    if kind in (".bat", ".cmd", ".lnk"):
+        return wine(["start", "/wait", "/unix", str(seen(file))], file)
+    if kind == ".deb":
+        return install_package(file)
+    if kind == ".jar":
+        return java(file)
+    with file.open("rb") as f:
+        head = f.read(4)
+    if kind in (".sh", ".run") or head[:2] == b"#!":
+        if ask(f"Run {file.name} in Terminal?", "Run"):
+            in_terminal(runnable(file))
+        return None
+    if kind == ".appimage" or head == b"\x7fELF":
+        file = runnable(file)
+        return start([str(seen(file))], file)
+    return subprocess.run(["gio", "open", str(file)])
+
+
+if __name__ == "__main__":
+    # The disk is open for changes in here, so it's no place to try things out.
+    if MODE in ("setup", "manage"):
+        complain("Finish or close Set Up This Disk first, then open apps.")
+    if sys.argv[1:2] == ["--shortcut"]:
+        shortcut(sys.argv[2])
+    else:
+        for target in filter(None, sys.argv[1:] or [choose()]):
+            open_app(target)

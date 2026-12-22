@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs once the system is put together, just before it starts.
+[ "$1" = prereqs ] && exit 0
+mode=$(cat /run/tail/mode)
+
+# Never set the PC's hardware clock. Windows keeps local time there, and would
+# come back hours out.
+[ -f /root/etc/chrony/chrony.conf ] && sed -i 's/^rtcsync/#&/' /root/etc/chrony/chrony.conf
+
+# Ubuntu's live sessions let any program become administrator without asking, and
+# take the password off the account. A program being tested shouldn't have that.
+rm -f /root/etc/sudoers.d/casper /root/var/lib/polkit-1/localauthority/10-vendor.d/10-live-cd.pkla
+password=$(cat /root/usr/lib/sandbox/password)
+[ "$mode" = keep ] && [ -s /cow/tail/password ] && password=$(cat /cow/tail/password)
+line=$(grep '^[^:]*:[^:]*:1000:' /root/etc/passwd)
+user=${line%%:*}
+[ -n "$user" ] && chroot /root usermod -p "$password" "$user"
+
+mkdir -p /root/media/Shared
+[ -n "$user" ] && [ ! -e "/root/home/$user/Shared" ] && ln -s /media/Shared "/root/home/$user/Shared"
+
+if [ "$mode" = keep ]; then
+	# A system that lasts has to keep itself up to date.
+	for timer in apt-daily.timer apt-daily-upgrade.timer; do
+		[ -L "/root/etc/systemd/system/$timer" ] && [ "$(readlink "/root/etc/systemd/system/$timer")" = /dev/null ] && rm "/root/etc/systemd/system/$timer"
+	done
+	# Ubuntu's live sessions also stop snaps from updating, two months at a time.
+	rm -f /run/systemd/system/snapd.service.wants/snapd.hold.service /run/systemd/system/snapd.hold.service
+	# There's something to protect here, and a password to do it with.
+	if [ -e /root/usr/share/glib-2.0/schemas/99_sandbox.gschema.override ]; then
+		rm /root/usr/share/glib-2.0/schemas/99_sandbox.gschema.override
+		chroot /root glib-compile-schemas /usr/share/glib-2.0/schemas
+	fi
+else
+	# The session lives in memory. Half of it is a tight fit for big apps.
+	mount -t tmpfs -o remount,size=80% tmpfs /cow
+fi
+exit 0

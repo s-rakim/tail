@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Tail</vendor>
+  <!-- No password here: it's only of any use in a session started for this, and
+       everything that opens a saved area asks for that area's own. -->
+  <action id="app.tail.saved">
+    <description>Look after the saved areas</description>
+    <message>Set up or change the saved areas</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tail/saved</annotate>
+  </action>
+</policyconfig>

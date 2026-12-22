@@ -1,0 +1,176 @@
+#!/usr/bin/python3 -I
+"""Refuses every write to the PC's own drives, whoever asks.
+
+guard-disk marks those drives read-only, but anything with administrator rights
+could mark them writable again. This adds a filter inside the kernel that every
+program goes through, administrators included: it turns away any attempt to open
+a listed drive for writing. Reading still works.
+
+A drive that's already open for reading needs one thing more. Clearing its read-only
+mark would let it be switched to writing without opening it again, so a second piece
+refuses the command that clears the mark.
+
+    lock-writes start        put both up, then go through the drives
+    lock-writes marks        put up only the second piece
+    lock-writes add NAME     add one drive, like "nvme0n1p3"
+"""
+import ctypes
+import os
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+LIST = b"/sys/fs/bpf/sandbox-locked"
+MAP_CREATE, MAP_UPDATE, PROG_LOAD, OBJ_PIN, OBJ_GET, PROG_ATTACH = 0, 2, 5, 6, 7, 8
+HASH, CGROUP_DEVICE_PROGRAM, CGROUP_DEVICE_HOOK, ALLOW_MULTI = 1, 15, 6, 2
+HOOK_PROGRAM, HOOK, HOOK_ATTACH = 29, 27, 17
+MARKS = b"/sys/fs/bpf/sandbox-marks"
+BLKROSET = 0x125D  # what "blockdev --setro" and "--setrw" send
+BLOCK, CHARACTER, READ, WRITE = 1, 2, 2, 4  # as the kernel numbers kinds of device and of access
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def bpf(command, attributes):
+    buf = ctypes.create_string_buffer(attributes, max(len(attributes), 128))
+    r = libc.syscall(321, command, buf, len(buf))
+    if r < 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+    return r
+
+
+def address(data):
+    """Where a buffer lives. The caller keeps the buffer alive."""
+    return ctypes.addressof(data)
+
+
+def step(op, dst=0, src=0, offset=0, value=0):
+    return struct.pack("<BBhi", op, src << 4 | dst, offset, value)
+
+
+def program(drives):
+    """If what's being opened is on the list, and in a way it isn't allowed to be: no."""
+    code = [
+        step(0x61, 6, 1, 0),  # r6 = the kind of device, and how it's being opened
+        step(0xBF, 3, 6),  # kind, major and minor number together make the key
+        step(0x57, 3, value=0xFFFF),
+        step(0x63, 10, 3, -12),
+        step(0x61, 3, 1, 4),
+        step(0x63, 10, 3, -8),
+        step(0x61, 3, 1, 8),
+        step(0x63, 10, 3, -4),
+        step(0xBF, 2, 10),
+        step(0x07, 2, value=-12),
+        step(0x18, 1, 1, 0, drives) + step(0),  # look it up in the list
+        step(0x85, value=1),
+        step(0x15, 0, 0, 4, 0),  # not there: allow
+        step(0x61, 1, 0, 0),  # r1 = what's forbidden
+        step(0x77, 6, value=16),
+        step(0x5F, 6, 1),
+        step(0x55, 6, 0, 2, 0),  # and that's what's being asked: refuse
+        step(0xB7, 0, value=1),
+        step(0x95),
+        step(0xB7, 0, value=0),
+        step(0x95),
+    ]
+    code = b"".join(code)
+    steps, license_, log = ctypes.create_string_buffer(code, len(code)), ctypes.create_string_buffer(b"GPL"), ctypes.create_string_buffer(65536)
+    try:
+        return bpf(PROG_LOAD, struct.pack("<IIQQIIQII", CGROUP_DEVICE_PROGRAM, len(code) // 8, address(steps), address(license_), 1, len(log), address(log), 0, 0))
+    except OSError:
+        sys.stderr.write(log.value.decode(errors="replace"))
+        raise
+
+
+def numbered(*wanted):
+    """The kernel's own numbers for some of its functions, from the description of
+    itself that it keeps in /sys."""
+    raw = Path("/sys/kernel/btf/vmlinux").read_bytes()
+    _, _, _, header, types, types_len, strings, _ = struct.unpack_from("<HBBIIIII", raw)
+    at, end, names = header + types, header + types + types_len, header + strings
+    wanted, found, number = {w.encode() for w in wanted}, {}, 1
+    each = {1: 4, 3: 12, 14: 4, 17: 4}  # extra bytes that depend only on the kind
+    per = {4: 12, 5: 12, 6: 8, 13: 8, 15: 12, 19: 12}  # and those that depend on the count
+    while at < end:
+        name, info, _ = struct.unpack_from("<III", raw, at)
+        kind, count = info >> 24 & 31, info & 0xFFFF
+        if kind == 12:
+            text = raw[names + name:raw.index(b"\0", names + name)]
+            if text in wanted:
+                found[text.decode()] = number
+        at += 12 + each.get(kind, 0) + per.get(kind, 0) * count
+        number += 1
+    return found
+
+
+def keep_marks():
+    """Nobody clears a read-only mark from here on. Setting one is fine."""
+    code = b"".join([
+        step(0x79, 2, 1, 8),  # r2 = the command
+        step(0x67, 2, value=32),
+        step(0x77, 2, value=32),
+        step(0x55, 2, 0, 8, BLKROSET),  # some other one: allow
+        step(0x79, 3, 1, 16),  # r3 = where the caller put the new setting
+        step(0x62, 10, 0, -8, 0),
+        step(0xBF, 1, 10),
+        step(0x07, 1, value=-8),
+        step(0xB7, 2, value=4),
+        step(0x85, value=112),  # fetch it
+        step(0x61, 1, 10, -8),
+        step(0x15, 1, 0, 2, 0),  # zero means "writable": refuse
+        step(0xB7, 0, value=0),
+        step(0x95),
+        step(0xB7, 0, value=-1),
+        step(0x95),
+    ])
+    for name, number in numbered("bpf_lsm_file_ioctl", "bpf_lsm_file_ioctl_compat").items():
+        steps, license_, log = ctypes.create_string_buffer(code, len(code)), ctypes.create_string_buffer(b"GPL"), ctypes.create_string_buffer(65536)
+        head = struct.pack("<IIQQIIQ", HOOK_PROGRAM, len(code) // 8, address(steps), address(license_), 1, len(log), address(log))
+        try:
+            loaded = bpf(PROG_LOAD, head.ljust(68, b"\0") + struct.pack("<I", HOOK) + b"\0" * 36 + struct.pack("<I", number))
+        except OSError:
+            sys.stderr.write(log.value.decode(errors="replace"))
+            raise
+        link = bpf(HOOK_ATTACH, struct.pack("<QI", 0, loaded))
+        path = ctypes.create_string_buffer(MARKS + name.rsplit("_", 1)[1].encode())
+        bpf(OBJ_PIN, struct.pack("<QI", address(path), link))
+
+
+def start():
+    drives = bpf(MAP_CREATE, struct.pack("<IIIII", HASH, 12, 4, 1024, 0))
+    path = ctypes.create_string_buffer(LIST)
+    if not os.path.exists(LIST):
+        bpf(OBJ_PIN, struct.pack("<QI", address(path), drives))
+        everyone = os.open("/sys/fs/cgroup", os.O_RDONLY)
+        bpf(PROG_ATTACH, struct.pack("<IIII", everyone, program(drives), CGROUP_DEVICE_HOOK, ALLOW_MULTI))
+    for name in os.listdir("/sys/class/block"):
+        subprocess.run(["/usr/lib/sandbox/guard-disk", name])
+    # A session that sets up the disk has to clear marks. It does this when it's done.
+    if Path("/run/tail/mode").read_text().strip() not in ("setup", "manage"):
+        keep_marks()
+
+
+def add(name):
+    """Locks a drive or partition, and the side doors to the drive itself: commands
+    sent through those skip the usual checks, so they can't be opened at all."""
+    path = ctypes.create_string_buffer(LIST)
+    drives = bpf(OBJ_GET, struct.pack("<QI", address(path), 0))
+    here = Path("/sys/class/block", name)
+    doors = [d for way in ("device/dev", "device/ng*/dev", "device/scsi_generic/*/dev", "device/bsg/*/dev") for d in here.glob(way)]
+    for file, kind, forbidden in [(here / "dev", BLOCK, WRITE), *((d, CHARACTER, READ | WRITE) for d in doors)]:
+        major, minor = map(int, file.read_text().split(":"))
+        key, value = ctypes.create_string_buffer(struct.pack("<III", kind, major, minor), 12), ctypes.create_string_buffer(struct.pack("<I", forbidden), 4)
+        bpf(MAP_UPDATE, struct.pack("<IIQQQ", drives, 0, address(key), address(value), 0))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["start"]:
+        start()
+    elif sys.argv[1:] == ["marks"]:
+        keep_marks()
+    elif len(sys.argv) == 3 and sys.argv[1] == "add":
+        add(sys.argv[2])
+    else:
+        sys.exit(__doc__)

@@ -1,0 +1,149 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  transition: transform 320ms var(--ease-out);
+}
+.stage.away {
+  transform: translateY(calc(var(--bar, 66px) + 14px));
+}
+/* Or its shadow would peek over the edge of the screen. */
+.stage.away .bar {
+  box-shadow: none;
+}
+.bar {
+  position: absolute;
+  bottom: 7px;
+  left: 0;
+  --rim-width: 4px;
+}
+.slot {
+  position: absolute;
+  bottom: 13px;
+  left: 0;
+  transform-origin: 0 100%;
+  will-change: transform;
+}
+.slot .app {
+  transition: filter 120ms ease;
+}
+.slot:active .app {
+  filter: brightness(0.68);
+}
+.slot .lift {
+  width: 100%;
+  height: 100%;
+}
+.slot.starting .lift {
+  animation: bounce 720ms infinite;
+}
+@keyframes bounce {
+  0%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  46% {
+    transform: translateY(-38%);
+    animation-timing-function: cubic-bezier(0.65, 0, 0.8, 0.4);
+  }
+}
+.slot.held {
+  z-index: 5;
+}
+.slot.held .app {
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.35));
+}
+.slot.gone {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.dot {
+  position: absolute;
+  bottom: 9px;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+.divider {
+  position: absolute;
+  bottom: 18px;
+  left: 0;
+  width: 1px;
+  background: var(--ink-off);
+}
+.label {
+  --r: 14px;
+  --glass-min: 0.62;
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 5px 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 90ms ease;
+  pointer-events: none;
+}
+.label.on {
+  opacity: 1;
+}
+
+/* Weather */
+.sky-tile {
+  container-type: size;
+  position: absolute;
+  inset: 4.5% 2%;
+  overflow: hidden;
+  border-radius: 9.5% / 22%;
+  background: linear-gradient(170deg, var(--a), var(--b));
+  box-shadow:
+    0 0.5px 1px rgb(0 0 0 / 0.22),
+    0 2px 5px rgb(0 0 0 / 0.16);
+  color: #fff;
+  text-align: left;
+}
+.sky-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 0.6px rgb(255 255 255 / 0.22),
+    inset 0 1px 0.6px rgb(255 255 255 / 0.4);
+}
+.sky-tile svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sky-tile[data-look="tinted"] svg,
+.sky-tile[data-look="clear"] svg {
+  filter: grayscale(1);
+  opacity: 0.75;
+}
+.reading {
+  position: absolute;
+  inset: 0 auto 0 7%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: 62%;
+}
+.reading b {
+  font-size: 44cqh;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+.reading span {
+  overflow: hidden;
+  font-size: 21cqh;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 5px rgb(0 40 90 / 0.35);
+  white-space: nowrap;
+}

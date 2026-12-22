@@ -1,0 +1,49 @@
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+title-text: ""
+terminal-font: "Inter Regular 18"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+
++ image {
+	left = 50%-64
+	top = 22%
+	width = 128
+	height = 128
+	file = "logo.png"
+}
++ boot_menu {
+	left = 50%-260
+	top = 46%
+	width = 520
+	height = 360
+	item_font = "Inter Regular 18"
+	item_color = "#d8d8de"
+	selected_item_color = "#ffffff"
+	item_height = 36
+	item_padding = 18
+	item_spacing = 26
+	selected_item_pixmap_style = "select_*.png"
+	scrollbar = false
+}
++ label {
+	left = 50%-260
+	top = 88%
+	width = 520
+	align = "center"
+	font = "Inter Regular 14"
+	color = "#a8a8b0"
+	text = "A Clean Session forgets everything. Its password is: sandbox"
+}
++ label {
+	id = "__timeout__"
+	left = 50%-260
+	top = 92%
+	width = 520
+	align = "center"
+	font = "Inter Regular 14"
+	color = "#a8a8b0"
+	text = "Starting in %d seconds. Use the arrow keys to pick, then press Enter."
+}

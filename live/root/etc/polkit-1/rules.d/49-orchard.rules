@@ -1,0 +1,16 @@
+// Everyday things that don't need a password: Wi-Fi, opening a drive, sleep.
+// Anything that would hand over the whole system asks for one, so a program
+// being tested can't help itself.
+polkit.addRule(function (action, subject) {
+  if (subject.user != "orchard" || !subject.local || !subject.active) return;
+  var fine = [
+    "org.freedesktop.NetworkManager.",
+    "org.freedesktop.login1.power-off", "org.freedesktop.login1.reboot", "org.freedesktop.login1.suspend",
+    "org.freedesktop.udisks2.filesystem-mount", "org.freedesktop.udisks2.encrypted-unlock",
+    "org.freedesktop.udisks2.eject-media", "org.freedesktop.udisks2.power-off-drive",
+    "org.blueman.",
+  ];
+  for (var i in fine) if (action.id.indexOf(fine[i]) == 0) return polkit.Result.YES;
+  // Setting the time zone, and nothing else that program can do.
+  if (action.id == "org.freedesktop.policykit.exec" && action.lookup("program") == "/usr/lib/orchard/clock") return polkit.Result.YES;
+});

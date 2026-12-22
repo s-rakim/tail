@@ -1,0 +1,9 @@
+[org.gtk.Settings.FileChooser]
+window-size=(860, 560)
+startup-mode='cwd'
+sort-directories-first=true
+
+[org.gtk.gtk4.Settings.FileChooser]
+window-size=(860, 560)
+startup-mode='cwd'
+sort-directories-first=true

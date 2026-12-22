@@ -1,0 +1,47 @@
+#!/usr/bin/python3 -I
+"""Locks the screen until the right password is typed. The words around the ring are
+a nicety: if drawing them goes wrong, it locks all the same."""
+import os
+import re
+import subprocess
+import sys
+import time
+
+LOCK = ["i3lock", "--nofork", "--color=101014", "--ignore-empty-password", "--show-failed-attempts"]
+
+
+def picture():
+    import gi
+
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    said = subprocess.run(["xrandr", "--current"], capture_output=True, text=True, timeout=5).stdout
+    wide, tall = map(int, re.search(r"current (\d+) x (\d+)", said).groups())
+    words = GdkPixbuf.Pixbuf.new_from_file("/usr/share/orchard/lock.png")
+    all_ = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, wide, tall)
+    all_.fill(0x101014FF)
+    w, h = words.get_width(), words.get_height()
+    for sw, sh, sx, sy in (map(int, m) for m in re.findall(r" connected.*?(\d+)x(\d+)\+(\d+)\+(\d+)", said)):
+        if sw >= w and sh >= h:
+            words.copy_area(0, 0, w, h, all_, sx + (sw - w) // 2, sy + (sh - h) // 2)
+    file = os.environ["XDG_RUNTIME_DIR"] + "/lock.png"
+    all_.savev(file, "png", [], [])
+    return file
+
+
+try:
+    command = [*LOCK, "--image", picture()]
+except Exception as e:
+    print("lock:", e, file=sys.stderr)
+    command = LOCK
+# It only ever ends well by being unlocked. If something closes it, it comes straight
+# back. If it can't even start, a plainer one takes over.
+quick = 0
+while quick < 4:
+    began = time.monotonic()
+    if subprocess.run(command).returncode == 0:
+        break
+    if time.monotonic() - began < 1:
+        quick += 1
+        command = LOCK if quick < 2 else ["i3lock", "--nofork"]

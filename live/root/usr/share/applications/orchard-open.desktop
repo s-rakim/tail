@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install or Run an App
+Comment=Opens Windows programs, AppImages, Debian packages and scripts
+Exec=orchard-open %F
+Icon=system-software-install
+Terminal=false
+Categories=System;
+MimeType=application/x-ms-dos-executable;application/x-msdos-program;application/vnd.microsoft.portable-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;application/vnd.appimage;application/x-iso9660-appimage;application/vnd.debian.binary-package;application/x-deb;application/x-java-archive;application/x-shellscript;application/x-executable;application/x-pie-executable;

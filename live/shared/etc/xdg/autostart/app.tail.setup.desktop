@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Set Up This Disk
+Exec=tail-setup
+Icon=drive-harddisk
+X-GNOME-Autostart-enabled=true
