@@ -57,11 +57,21 @@ From then on, Orchard and Ubuntu ask for your password as they start, and keep e
 | --- | --- |
 | **Orchard**, **Ubuntu** | Start with everything as you left it |
 | **Clean Session** | Starts either one fresh, in memory. Everything's gone at shutdown |
-| **More** | Reset one system, change your password, or start with safe graphics |
+| **More** | Reset one system, change your password, start over, or start with safe graphics |
 
 In a Clean Session, the password is `sandbox`.
 
+Change your password under **More**, not in Settings or with `passwd`. Those only last until the next restart.
+
+## Trying out an app
+
+Open an `.exe`, `.msi`, `.AppImage` or script in Orchard and it runs in a box. It sees the usual folders, like Documents and Downloads, and has a home of its own for everything else, so it can't hide something that starts with the system. Shared, your browser's sign-ins and other drives are out of its sight. It can use the internet.
+
+A `.deb` or anything you install as administrator isn't boxed. It becomes part of the system, so in a saved session it's there to stay.
+
 **Always shut down before you unplug the drive.** If it does get pulled out, the next start repairs what it can, but you may lose whatever was being saved.
+
+Stepping away? Pick **Lock Screen** from Orchard's menu. It locks when the PC sleeps too, but a sleeping PC still has your data unlocked in memory. Shut down when you leave the drive with someone else.
 
 ## What goes where
 
@@ -84,10 +94,13 @@ Back up first. Writing an image is always a risk to what's on a drive.
 
 - Whatever you run in a session that's saved **can stay there**, bad things included. Use a Clean Session for anything you don't trust.
 - The encryption protects a lost or stolen drive. It doesn't help while the system is running and unlocked.
-- The start-up files and the system aren't encrypted. Someone who has the drive for a while could tamper with them to catch your password the next time.
+- The start-up files and the system aren't encrypted, and nothing checks them for changes. Someone who has the drive for a while could tamper with them to catch your password the next time. So could a virus, if you plug the drive into an infected Windows PC.
+- Shared isn't encrypted. Don't keep anything private there.
+- Setting up the drive doesn't scrub what was on it before. If that matters, wipe it first.
 - Forget the password and lose the recovery key, and the data is gone. Nobody can bring it back.
 - The locks stop ordinary writes from any program, administrators included. They aren't built to hold off malware made to attack the system from inside.
-- Ubuntu's updates install by themselves in a saved session. The kernel stays at the version in the image, so build a new one every month or two.
+- Updates for Ubuntu, Firefox and Wine install by themselves in a saved session. The kernel stays at the version in the image, so build a new one every month or two.
+- Only plug in one Tail drive at a time. With two, the PC can't tell which is which.
 - USB drives fail and get lost. Keep a copy of anything that matters.
 
 ## Try it without a drive

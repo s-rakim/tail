@@ -1,4 +1,4 @@
-import { boot, call, glassy, h, isLive, on, patch, say, seat, state } from "./core.js";
+import { boot, call, forgets, glassy, h, isLive, on, patch, say, seat, state } from "./core.js";
 import { appIcon, nameOf } from "./icons.js";
 import { symbol } from "./symbols.js";
 
@@ -13,7 +13,7 @@ let turn = 0;
 const close = () => call("view_close", { view: "spotlight" });
 
 const COMMANDS = [
-  { words: "lock screen", name: "Lock Screen", icon: "lock", windows: true, act: () => call("power", { action: "lock" }) },
+  { words: "lock screen", name: "Lock Screen", icon: "lock", locks: true, act: () => call("power", { action: "lock" }) },
   { words: "sleep", name: "Sleep", icon: "moon", act: () => call("power", { action: "sleep" }) },
   { words: "dark mode appearance light mode", name: "Switch Light or Dark", icon: "sun", act: () => patch({ appearance: state.dark ? "light" : "dark" }) },
   { words: "keep awake caffeine", name: "Keep Awake", icon: "cup", act: () => call("keep_awake", { on: !state.system.awake }) },
@@ -47,7 +47,7 @@ async function search() {
   const found = await call("search", { query: q });
   if (mine !== turn) return; // a newer keystroke has already asked again
   const low = q.toLowerCase();
-  const commands = low.length > 1 ? COMMANDS.filter((c) => (isLive() ? !c.windows : !c.live) && (c.words.split(" ").some((w) => w.startsWith(low)) || c.words.startsWith(low))).slice(0, 3) : [];
+  const commands = low.length > 1 ? COMMANDS.filter((c) => (isLive() ? !c.windows : !c.live) && !(c.locks && forgets()) && (c.words.split(" ").some((w) => w.startsWith(low)) || c.words.startsWith(low))).slice(0, 3) : [];
   const timer = timerFor(q);
   show([
     ...(found?.sum ? [{ group: "Calculator", kind: "sum", name: found.sum, note: "Enter to copy", icon: "check", act: () => navigator.clipboard.writeText(found.sum.replace(/,/g, "")) }] : []),
