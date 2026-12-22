@@ -69,6 +69,12 @@ const colorOthers = () => (isLive() ? "Color other apps to match" : "Color Windo
 
 const here = (p) => !p.only || p.only === state.os;
 
+/** A button that needs a second press, for things that close everything. */
+function twice(first, second, act) {
+  const el = h("button.btn", { onclick: () => (el.textContent === second ? act() : (el.textContent = second)), onblur: () => (el.textContent = first) }, first);
+  return el;
+}
+
 const PANES = {
   welcome: {
     title: "Welcome",
@@ -277,10 +283,10 @@ function sandbox() {
       !forgets() && group(
         row("This session is saved", "Apps, files and settings are kept on this disk, encrypted with your password"),
         row("Room left", "On the disk, for apps and files", h("output.num", null, `${gigabytes(s.free)} of ${gigabytes(s.total)}`)),
-        row("Test something risky", "Choose Clean Session as the PC starts. It can’t reach anything saved here", h("button.btn", { onclick: () => call("power", { action: "restart" }) }, "Restart…"))),
+        row("Test something risky", "Choose Clean Session as the PC starts. It can’t reach anything saved here", twice("Restart…", "Restart Now?", () => call("power", { action: "restart" })))),
       !forgets() && hint("To reset Orchard or change your password, restart and choose More. Files in Shared open in Windows too, but aren’t encrypted. Always shut down before you unplug the disk."),
       forgets() && group(
-        row("This session clears itself", "Apps, files, settings and passwords all go when you shut down or restart", h("button.btn", { onclick: () => call("power", { action: "restart" }) }, "Restart Clean")),
+        row("This session clears itself", "Apps, files, settings and passwords all go when you shut down or restart", twice("Restart Clean…", "Clear and Restart?", () => call("power", { action: "restart" }))),
         row("Room left this session", "Kept in memory, so the stick never fills up", h("output.num", null, `${gigabytes(s.free)} of ${gigabytes(s.total)}`))),
       forgets() && hint("To keep a file, upload it from Firefox or copy it to another USB drive. Your PC’s own drives can only be read from here, so nothing you test can change Windows."),
       heading("Apps"),
