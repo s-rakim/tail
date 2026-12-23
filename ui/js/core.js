@@ -88,6 +88,9 @@ function paint() {
   root.toggleAttribute("data-dark", dark);
   const set = (k, v) => root.style.setProperty(k, v);
   set("--accent", s.accent);
+  // Inter is what the stylesheet starts with, after the Mac's own.
+  if (s.font && s.font !== "Inter") set("--font", `"${s.font}", "Inter", sans-serif`);
+  else root.style.removeProperty("--font");
   set("--on-accent", luma(s.accent) > 0.62 ? "#1c1c1e" : "#fff");
   set("--accent-text", dark ? mix(s.accent, "#ffffff", 0.35) : mix(s.accent, "#000000", luma(s.accent) > 0.5 ? 0.45 : 0.2));
   set("--glass", s.glass);

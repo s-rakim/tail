@@ -66,6 +66,14 @@ fn guarded<'a>(b: WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>) -> Web
     b
 }
 
+/// System Settings is an ordinary window, so its text can grow with the rest.
+#[cfg(target_os = "linux")]
+pub fn zoom_settings(percent: u32) {
+    if let Some(w) = app().get_webview_window("settings") {
+        let _ = w.set_zoom(percent as f64 / 100.0);
+    }
+}
+
 pub fn create() -> tauri::Result<()> {
     for label in BARS.into_iter().chain(FLEETING) {
         // Windows has its own Mission Control.
@@ -337,7 +345,11 @@ pub fn open_settings(pane: &str) {
         let dock = shared().settings.lock().unwrap().dock.clone();
         let below = if dock.autohide { 0.0 } else { dock.size as f64 + 26.0 };
         let (free_w, free_h) = (s.w as f64 / s.scale, s.h as f64 / s.scale - MENUBAR - below);
-        let (w, h) = (860f64.min(free_w - 40.0), 640f64.min(free_h - 32.0));
+        #[cfg(target_os = "linux")]
+        let grow = shared().settings.lock().unwrap().text_size as f64 / 100.0;
+        #[cfg(windows)]
+        let grow = 1f64;
+        let (w, h) = ((860.0 * grow).min(free_w - 40.0), (640.0 * grow).min(free_h - 32.0));
         let url = WebviewUrl::App(format!("settings.html#{pane}").into());
         let built = guarded(WebviewWindowBuilder::new(app(), "settings", url))
             .title("System Settings")
@@ -352,6 +364,8 @@ pub fn open_settings(pane: &str) {
         if let Ok(w) = built {
             #[cfg(target_os = "linux")]
             os::log_page(&w);
+            #[cfg(target_os = "linux")]
+            zoom_settings(shared().settings.lock().unwrap().text_size);
             let _ = w.set_focus();
         }
     });

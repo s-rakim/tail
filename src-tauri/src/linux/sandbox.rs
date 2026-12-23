@@ -13,6 +13,7 @@ pub struct Sandbox {
     zones: Vec<String>,
     layout: String,
     layouts: Vec<(String, String)>,
+    fonts: Vec<String>,
 }
 
 fn space(path: &str) -> Option<(u64, u64)> {
@@ -44,6 +45,7 @@ pub fn now() -> Sandbox {
         zones: run("timedatectl", &["list-timezones"]).unwrap_or_default().lines().map(str::to_string).collect(),
         layout: std::fs::read_to_string(layout_file()).map(|t| t.trim().to_string()).unwrap_or_else(|_| "us".into()),
         layouts: layouts(&std::fs::read_to_string("/usr/share/X11/xkb/rules/base.lst").unwrap_or_default()),
+        fonts: super::theme::fonts(),
     }
 }
 

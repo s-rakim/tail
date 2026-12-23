@@ -101,6 +101,11 @@ pub fn apply(s: &Settings) {
     } else {
         theme::restore(&shared().dir);
     }
+    #[cfg(target_os = "linux")]
+    {
+        theme::text(&s.font, s.text_size);
+        views::zoom_settings(s.text_size);
+    }
     if let Some(name) = &s.wallpaper {
         wallpaper::follow_theme(name, s.is_dark(system::hour()), false);
     }
@@ -133,6 +138,8 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let _ = SHARED.set(Shared::new(dir, settings.clone(), installed));
 
     // Windows first: if the web view can't start, the taskbar stays untouched.
+    #[cfg(target_os = "linux")]
+    theme::pin_own_text();
     startup::step("opening windows");
     views::create()?;
     startup::step("taking over the taskbar");

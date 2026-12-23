@@ -30,6 +30,40 @@ pub fn apply(_: &Path, dark: bool, accent: &str) {
     *applied = Some(want);
 }
 
+static TEXT: Mutex<Option<(String, u32)>> = Mutex::new(None);
+
+/// The typeface and text size in every app. Open ones follow along right away.
+pub fn text(font: &str, percent: u32) {
+    let want = (font.to_string(), percent);
+    let mut applied = TEXT.lock().unwrap();
+    if applied.as_ref() == Some(&want) {
+        return;
+    }
+    let name = format!("{font} 10");
+    xfconf("xsettings", "/Gtk/FontName", "string", &name);
+    xfconf("xsettings", "/Xft/DPI", "int", &(96 * percent / 100).to_string());
+    xfconf("xfwm4", "/general/title_font", "string", &format!("{font} Semi-Bold 9.5"));
+    let _ = run("gsettings", &["set", "org.gnome.desktop.interface", "font-name", &name]);
+    *applied = Some(want);
+}
+
+/// Orchard's bars are laid out to the pixel, so the text size for apps passes them by.
+pub fn pin_own_text() {
+    use gtk::prelude::*;
+    if let Some(s) = gtk::Settings::default() {
+        s.set_property("gtk-xft-dpi", 96 * 1024);
+    }
+}
+
+/// Every typeface there is, each once, without the ones made of symbols.
+pub fn fonts() -> Vec<String> {
+    let listed = run("fc-list", &[":lang=en", "family"]).unwrap_or_default();
+    let mut all: Vec<String> = listed.lines().filter_map(|l| l.split(',').next()).map(|f| f.trim().replace('\\', "")).filter(|f| !f.is_empty() && !["Emoji", "Symbol", "Dingbats", "Math"].iter().any(|w| f.contains(w))).collect();
+    all.sort_by_key(|f| f.to_lowercase());
+    all.dedup();
+    all
+}
+
 /// Accent and window buttons for GTK apps. Each reads this as it starts.
 fn write_styles(c: Rgb) {
     let on = if c.luma() > 0.62 { "#1c1c1e" } else { "#ffffff" };

@@ -121,6 +121,7 @@ const PANES = {
           row("Accent color", null, colors("accent", ACCENTS, s.accent, (c) => c && patch({ accent: c }))),
           range("Glass", "How much shows through the dock and menus", "glass", [0, 1, 0.05], (v) => (v < 0.3 ? "Clear" : v < 0.7 ? "Tinted" : "Solid")),
           toggle(colorOthers(), isLive() ? "Applies the accent and light or dark mode to every app that supports it" : "Applies the accent and light or dark mode to Windows and its apps", "colorWindows")),
+        ...(isLive() ? [heading("Text"), text()] : []),
         heading("App icons"),
         group(
           h("div.choices", null, [["Default", "default"], ["Dark", "dark"], ["Clear", "clear"], ["Tinted", "tinted"]].map(([n, v]) => choice(n, s.iconStyle === v, () => patch({ iconStyle: v }), h("div.trio", null, sample().map((id) => appIcon(id, { style: v })))))),
@@ -258,6 +259,21 @@ const PANES = {
 };
 
 const wall = (name) => patch({ wallpaper: name });
+
+/** Typeface and text size. The list of typefaces takes a moment to arrive. */
+function text() {
+  const now = state.settings.font;
+  const el = h("select", { "aria-label": "Font", onchange: () => patch({ font: el.value }) }, h("option", { value: now }, now));
+  call("sandbox").then((s) => {
+    if (!s) return;
+    const all = s.fonts.includes(now) ? s.fonts : [now, ...s.fonts];
+    el.replaceChildren(...all.map((f) => h("option", { value: f }, f === "Inter" ? "Inter (Standard)" : f)));
+    el.value = now;
+  });
+  return group(
+    row("Font", "For apps, menus and window titles", el),
+    range("Text size", "In apps and System Settings. The menu bar and dock keep their size", "textSize", [80, 150, 5], (v) => `${v}%`));
+}
 
 /* What only the USB stick has: where changes go, and the clock and keyboard
    that Windows would otherwise look after. */

@@ -140,6 +140,10 @@ pub struct Settings {
     pub revision: u32,
     pub appearance: Appearance,
     pub accent: String,
+    /// The typeface for apps and Orchard's own text, by name.
+    pub font: String,
+    /// In percent. Only on the USB systems: Windows has its own switch for this.
+    pub text_size: u32,
     pub icon_style: IconStyle,
     /// Color for tinted icons; `None` follows the accent.
     pub icon_tint: Option<String>,
@@ -179,6 +183,8 @@ impl Default for Settings {
             revision: REVISION,
             appearance: Appearance::Light,
             accent: "#0A84FF".into(),
+            font: "Inter".into(),
+            text_size: 100,
             icon_style: IconStyle::Default,
             icon_tint: None,
             glass: 0.35,
@@ -228,6 +234,11 @@ impl Settings {
         self.glass = if self.glass.is_finite() { self.glass.clamp(0.0, 1.0) } else { 0.35 };
         if crate::color::Rgb::parse(&self.accent).is_none() {
             self.accent = "#0A84FF".into();
+        }
+        self.text_size = self.text_size.clamp(80, 150);
+        // This is passed to other programs and used in styles, so it has to be a plain name.
+        if self.font.is_empty() || self.font.len() > 60 || !self.font.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) || self.font.starts_with('-') {
+            self.font = "Inter".into();
         }
         // These end up in the markup icons are drawn with, so nothing but a color
         // or a picture gets through.
@@ -294,6 +305,15 @@ mod tests {
         let b = &s.apps["b"];
         assert_eq!((b.plate.as_deref(), b.symbol.as_deref()), (Some("#ff0000"), Some("globe")));
         assert!(b.image.is_some());
+    }
+
+    #[test]
+    fn text_stays_readable_and_fonts_are_plain_names() {
+        let s = Settings::default().patched(&json!({"textSize": 900, "font": "Ubuntu Sans"})).unwrap();
+        assert_eq!((s.text_size, s.font.as_str()), (150, "Ubuntu Sans"));
+        for bad in ["", "-x", "a\"; }", "x<b>"] {
+            assert_eq!(s.patched(&json!({"font": bad, "textSize": 1})).unwrap().font, "Inter");
+        }
     }
 
     #[test]
