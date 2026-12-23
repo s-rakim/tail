@@ -9,7 +9,7 @@ xdg-user-dirs-update
 rm -rf "$HOME/.local/share/tested-apps/.tmp"
 
 # Double everything on screens dense enough to need it.
-dense=$(xrandr | awk '/ connected/ { for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, s, "x"); mm = $(NF - 2); sub("mm", "", mm); if (mm > 100 && s[1] / (mm / 25.4) > 168) d = 1 } } END { print d + 0 }')
+dense=$(xrandr | awk '/ connected/ { for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, s, "x"); mm = $(NF - 2); sub("mm", "", mm); if (mm > 100 && s[1] / (mm / 25.4) > 200) d = 1 } } END { print d + 0 }')
 if [ "$dense" = 1 ]; then
 	export GDK_SCALE=2 GDK_DPI_SCALE=1 QT_SCALE_FACTOR=2 XCURSOR_SIZE=48
 	xfconf-query -c xsettings -p /Gdk/WindowScalingFactor -n -t int -s 2
