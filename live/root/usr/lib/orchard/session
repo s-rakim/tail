@@ -10,11 +10,15 @@ rm -rf "$HOME/.local/share/tested-apps/.tmp"
 
 # Double everything on screens dense enough to need it.
 dense=$(xrandr | awk '/ connected/ { for (i = 1; i < NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, s, "x"); mm = $(NF - 2); sub("mm", "", mm); if (mm > 100 && s[1] / (mm / 25.4) > 200) d = 1 } } END { print d + 0 }')
-if [ "$dense" = 1 ]; then
-	export GDK_SCALE=2 GDK_DPI_SCALE=1 QT_SCALE_FACTOR=2 XCURSOR_SIZE=48
-	xfconf-query -c xsettings -p /Gdk/WindowScalingFactor -n -t int -s 2
-	echo "Xft.dpi: 192" | xrdb -merge
-fi
+# Both cases are spelled out, because what the last session chose is still saved, and
+# it may have run on another screen. Text stays at 96 dots per inch either way: the
+# doubling already covers it, and raising both makes everything four times the size.
+scale=1
+[ "$dense" = 1 ] && scale=2
+export GDK_SCALE=$scale GDK_DPI_SCALE=1 QT_SCALE_FACTOR=$scale QT_FONT_DPI=96 XCURSOR_SIZE=$((24 * scale))
+xfconf-query -c xsettings -p /Gdk/WindowScalingFactor -n -t int -s $scale
+xfconf-query -c xsettings -p /Xft/DPI -n -t int -s 96
+echo "Xft.dpi: 96" | xrdb -merge
 
 # Wine takes its text settings from here.
 printf 'Xft.antialias: 1\nXft.hinting: 1\nXft.hintstyle: hintslight\nXft.rgba: none\n' | xrdb -merge
