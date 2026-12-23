@@ -5,6 +5,7 @@ import { appIcon, nameOf } from "./icons.js";
 const GAP = 34;
 const NAME = 30; // room under each window for its title
 const board = h("main.board");
+const strip = h("nav.spaces", { "aria-label": "Desktops" });
 const close = () => call("view_close", { view: "mission" });
 let shots = [];
 let turn = 0;
@@ -41,7 +42,20 @@ function draw() {
   }))));
 }
 
+/** The desktops, along the top. Picking one slides over to it. */
+async function desktops() {
+  const s = await call("spaces");
+  strip.replaceChildren(...(s && s.count > 1 ? Array.from({ length: s.count }, (_, i) => h("button.space", {
+    "aria-current": String(i === s.now),
+    onclick: async () => {
+      await close();
+      call("space_go", { to: i });
+    },
+  }, `Desktop ${i + 1}`)) : []));
+}
+
 on("shown", async () => {
+  desktops();
   const mine = ++turn;
   shots = [];
   draw();
@@ -72,5 +86,5 @@ addEventListener("keydown", (e) => {
 });
 
 await boot(() => {
-  document.body.append(board);
+  document.body.append(board, strip);
 });

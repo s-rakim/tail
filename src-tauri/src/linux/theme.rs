@@ -47,6 +47,17 @@ pub fn text(font: &str, percent: u32) {
     *applied = Some(want);
 }
 
+/// Turns the motion of windows on or off. The session starts the compositor again
+/// whenever it ends, and looks for this file as it does.
+pub fn motion(on: bool) {
+    let still = home().join(".config/orchard-still");
+    if still.exists() != on {
+        return;
+    }
+    let _ = if on { std::fs::remove_file(&still) } else { std::fs::write(&still, "") };
+    let _ = run("pkill", &["-x", "-U", &unsafe { libc::getuid() }.to_string(), "picom"]);
+}
+
 /// Orchard's bars are laid out to the pixel, so the text size for apps passes them by.
 pub fn pin_own_text() {
     use gtk::prelude::*;

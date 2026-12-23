@@ -8,6 +8,8 @@ pub mod input;
 pub mod media;
 pub mod mission;
 pub mod sandbox;
+pub mod ghost;
+pub mod spaces;
 pub mod system;
 pub mod theme;
 pub mod tracker;

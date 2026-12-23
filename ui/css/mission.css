@@ -16,12 +16,12 @@ body {
     #33363f;
 }
 .board.fresh {
-  animation: settle 200ms var(--ease-out);
+  animation: settle 320ms var(--ease-out);
 }
 @keyframes settle {
   from {
     opacity: 0;
-    transform: scale(1.03);
+    transform: scale(1.12);
   }
 }
 .line {
@@ -75,4 +75,29 @@ body {
 .empty {
   font-size: 17px;
   opacity: 0.8;
+}
+.spaces {
+  position: fixed;
+  top: 46px;
+  left: 50%;
+  display: flex;
+  gap: 14px;
+  translate: -50% 0;
+}
+.space {
+  padding: 9px 18px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.16);
+  font-weight: 500;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  transition: background-color 140ms ease, scale 180ms var(--ease-out);
+}
+.space:hover {
+  background: rgb(255 255 255 / 0.28);
+}
+.space:active {
+  scale: 0.96;
+}
+.space[aria-current="true"] {
+  box-shadow: 0 0 0 2px #fff;
 }

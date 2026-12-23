@@ -73,6 +73,17 @@ A `.deb` or anything you install as administrator isn't boxed. It becomes part o
 
 Stepping away? Pick **Lock Screen** from Orchard's menu. It locks when the PC sleeps too, but a sleeping PC still has your data unlocked in memory. Shut down when you leave the drive with someone else.
 
+## Getting around Orchard
+
+| Keys | What they do |
+| --- | --- |
+| **Alt Space** | Spotlight |
+| **Super Space** | Launchpad |
+| **Super Tab** | Mission Control, with your three desktops along the top |
+| **Ctrl Alt ←** and **→** | Slide to the next desktop. Add **Shift** to bring the window along |
+
+The font, text size and animations are under **System Settings → Appearance**. Turn animations off if the PC feels slow.
+
 ## What goes where
 
 | Area | On a 1 TB drive | Encrypted |

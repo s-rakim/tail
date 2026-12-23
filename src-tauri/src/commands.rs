@@ -25,6 +25,10 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         #[cfg(target_os = "linux")]
         live::sandbox,
         #[cfg(target_os = "linux")]
+        live::spaces,
+        #[cfg(target_os = "linux")]
+        live::space_go,
+        #[cfg(target_os = "linux")]
         live::sandbox_set,
         #[cfg(target_os = "linux")]
         live::shots,
@@ -383,7 +387,7 @@ async fn quit() {
 #[cfg(target_os = "linux")]
 mod live {
     use super::{away, Done};
-    use crate::os::{mission, sandbox as stick, system, tray};
+    use crate::os::{mission, sandbox as stick, spaces as desktops, system, tray};
     use crate::views;
 
     #[tauri::command]
@@ -394,6 +398,16 @@ mod live {
     #[tauri::command]
     pub async fn wifi_join(name: String, password: Option<String>) -> Done {
         away(move || system::wifi_join(&name, password.as_deref())).await?
+    }
+
+    #[tauri::command]
+    pub async fn spaces() -> Option<desktops::Spaces> {
+        desktops::all()
+    }
+
+    #[tauri::command]
+    pub async fn space_go(to: u32) {
+        desktops::go(to);
     }
 
     #[tauri::command]

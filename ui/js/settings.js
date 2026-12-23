@@ -121,7 +121,7 @@ const PANES = {
           row("Accent color", null, colors("accent", ACCENTS, s.accent, (c) => c && patch({ accent: c }))),
           range("Glass", "How much shows through the dock and menus", "glass", [0, 1, 0.05], (v) => (v < 0.3 ? "Clear" : v < 0.7 ? "Tinted" : "Solid")),
           toggle(colorOthers(), isLive() ? "Applies the accent and light or dark mode to every app that supports it" : "Applies the accent and light or dark mode to Windows and its apps", "colorWindows")),
-        ...(isLive() ? [heading("Text"), text()] : []),
+        ...(isLive() ? [heading("Text and motion"), text()] : []),
         heading("App icons"),
         group(
           h("div.choices", null, [["Default", "default"], ["Dark", "dark"], ["Clear", "clear"], ["Tinted", "tinted"]].map(([n, v]) => choice(n, s.iconStyle === v, () => patch({ iconStyle: v }), h("div.trio", null, sample().map((id) => appIcon(id, { style: v })))))),
@@ -272,7 +272,8 @@ function text() {
   });
   return group(
     row("Font", "For apps, menus and window titles", el),
-    range("Text size", "In apps and System Settings. The menu bar and dock keep their size", "textSize", [80, 150, 5], (v) => `${v}%`));
+    range("Text size", "In apps and System Settings. The menu bar and dock keep their size", "textSize", [80, 150, 5], (v) => `${v}%`),
+    toggle("Animations", "Windows and menus move as they open, close and change desktops. Turn this off if things feel slow", "motion"));
 }
 
 /* What only the USB stick has: where changes go, and the clock and keyboard

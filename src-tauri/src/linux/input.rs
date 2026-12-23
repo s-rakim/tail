@@ -17,6 +17,8 @@ const CTRL: u32 = 0xffe3;
 const SHIFT: u32 = 0xffe1;
 const SPACE: u32 = 0x20;
 const TAB: u32 = 0xff09;
+const LEFT: u32 = 0xff51;
+const RIGHT: u32 = 0xff53;
 const SUPER: ModMask = ModMask::M4;
 const QUIETER: u32 = 0x1008_ff11;
 const MUTE: u32 = 0x1008_ff12;
@@ -157,6 +159,9 @@ fn handle(l: &Link, key: u8, state: KeyButMask) {
     if alt && ctrl && is('q' as u32) {
         return crate::app().exit(0);
     }
+    if alt && ctrl && (is(LEFT) || is(RIGHT)) {
+        return super::spaces::step(is(RIGHT), state.contains(KeyButMask::SHIFT));
+    }
     if !alt {
         return;
     }
@@ -195,6 +200,10 @@ pub fn start() {
     claim(l, TAB, SUPER, true);
     claim(l, SPACE, SUPER, true);
     claim(l, 'q' as u32, ModMask::CONTROL | ModMask::M1 | ModMask::SHIFT, true);
+    for arrow in [LEFT, RIGHT] {
+        claim(l, arrow, ModMask::CONTROL | ModMask::M1, true);
+        claim(l, arrow, ModMask::CONTROL | ModMask::M1 | ModMask::SHIFT, true);
+    }
     for keys in [&SPOTLIGHT_KEY, &MAC_KEYS] {
         if keys.0.load(Ordering::SeqCst) {
             (keys.1)(l, true);

@@ -184,6 +184,7 @@ pub fn name_from_path(path: &str) -> String {
 const PAGER: u32 = 2;
 
 pub fn activate(w: Handle) {
+    super::spaces::follow(w);
     if let Some(l) = x().filter(|_| w != 0) {
         l.tell(w, l.a._NET_ACTIVE_WINDOW, [PAGER, 0, 0, 0, 0]);
     }

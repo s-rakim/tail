@@ -46,7 +46,17 @@ keep() {
 }
 keep xfsettingsd --disable-wm-check --no-daemon
 keep xfwm4 --compositor=off
-keep picom --config /etc/xdg/picom-orchard.conf --backend $compositor
+# With animations turned off in Settings, the parts about motion are left out.
+compose() {
+	mine=$XDG_RUNTIME_DIR/picom-orchard.conf
+	if [ -e "$HOME/.config/orchard-still" ]; then
+		sed '/^\t*# motion {/,/^\t*# }/d' /etc/xdg/picom-orchard.conf > "$mine"
+	else
+		cp /etc/xdg/picom-orchard.conf "$mine"
+	fi
+	picom --config "$mine" --backend $compositor
+}
+keep compose
 keep xfdesktop --disable-wm-check
 keep /usr/libexec/polkit-mate-authentication-agent-1
 

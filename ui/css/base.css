@@ -172,19 +172,35 @@ p {
     var(--wall, none) calc(-1 * var(--gx, 0px)) calc(-1 * var(--gy, 0px)) / var(--sw, 100vw) var(--sh, 100vh) no-repeat,
     rgb(var(--glass-tint) / 0.7);
 }
-/* A lens-like rim: the picture shows through brighter and slightly displaced. */
+/* The edge of the glass is a lens. It bends the picture behind it: sharp, enlarged and
+   from a little further along, fading out towards the flat middle. */
 .glass::after {
-  padding: var(--rim-width, 2px);
+  --lens: var(--rim-width, 13px);
   background:
-    linear-gradient(160deg, var(--rim-soft), transparent 34% 66%, var(--rim-soft)),
-    var(--wall, none) calc(-1 * var(--gx, 0px) + 12px) calc(-1 * var(--gy, 0px) + 12px) / calc(var(--sw, 100vw) * 0.98)
-      calc(var(--sh, 100vh) * 0.98) no-repeat;
+    linear-gradient(160deg, var(--rim-soft), transparent 30% 70%, var(--rim-soft)),
+    var(--wall-sharp, var(--wall, none)) calc(-1.06 * var(--gx, 0px) - 22px) calc(-1.06 * var(--gy, 0px) - 22px) /
+      calc(var(--sw, 100vw) * 1.06) calc(var(--sh, 100vh) * 1.06) no-repeat;
   mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-  opacity: calc(0.42 * (1 - var(--glass, 0.35)));
-  filter: brightness(1.18);
-  box-shadow: none;
+    linear-gradient(90deg, #000, rgb(0 0 0 / 0.35) calc(var(--lens) * 0.4), transparent var(--lens) calc(100% - var(--lens)), rgb(0 0 0 / 0.35) calc(100% - var(--lens) * 0.4), #000),
+    linear-gradient(#000, rgb(0 0 0 / 0.35) calc(var(--lens) * 0.4), transparent var(--lens) calc(100% - var(--lens)), rgb(0 0 0 / 0.35) calc(100% - var(--lens) * 0.4), #000);
+  opacity: calc(0.8 * (1 - var(--glass, 0.35)));
+  filter: brightness(1.12) saturate(1.2);
+}
+/* Light catches the glass wherever the pointer is. */
+.glass > .rim::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle 130px at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / 0.3), transparent);
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.glass:hover > .rim::before {
+  opacity: 1;
+}
+[data-dark] .glass:hover > .rim::before {
+  opacity: 0.45;
 }
 .glass > .rim {
   position: absolute;
@@ -364,6 +380,10 @@ p {
   }
 }
 
+[data-still] :is(*, *::before, *::after) {
+  animation-duration: 1ms !important;
+  transition-duration: 1ms !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

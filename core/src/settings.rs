@@ -144,6 +144,8 @@ pub struct Settings {
     pub font: String,
     /// In percent. Only on the USB systems: Windows has its own switch for this.
     pub text_size: u32,
+    /// Windows and menus move as they open, close and change places.
+    pub motion: bool,
     pub icon_style: IconStyle,
     /// Color for tinted icons; `None` follows the accent.
     pub icon_tint: Option<String>,
@@ -185,6 +187,7 @@ impl Default for Settings {
             accent: "#0A84FF".into(),
             font: "Inter".into(),
             text_size: 100,
+            motion: true,
             icon_style: IconStyle::Default,
             icon_tint: None,
             glass: 0.35,

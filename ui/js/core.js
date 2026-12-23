@@ -86,6 +86,7 @@ function paint() {
   const { settings: s, dark, screen } = state;
   const root = document.documentElement;
   root.toggleAttribute("data-dark", dark);
+  root.toggleAttribute("data-still", s.motion === false);
   const set = (k, v) => root.style.setProperty(k, v);
   set("--accent", s.accent);
   // Inter is what the stylesheet starts with, after the Mac's own.
@@ -163,6 +164,14 @@ export function h(tag, props, ...children) {
   el.append(...children.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 }
+
+addEventListener("pointermove", (e) => {
+  const glass = e.target.closest?.(".glass");
+  if (!glass || state.settings?.motion === false) return;
+  const at = glass.getBoundingClientRect();
+  glass.style.setProperty("--mx", `${e.clientX - at.left}px`);
+  glass.style.setProperty("--my", `${e.clientY - at.top}px`);
+}, { passive: true });
 
 export const glassy = (tag, props, ...children) => h(`${tag}.glass`, props, h("span.rim"), ...children);
 

@@ -104,6 +104,7 @@ pub fn apply(s: &Settings) {
     #[cfg(target_os = "linux")]
     {
         theme::text(&s.font, s.text_size);
+        theme::motion(s.motion);
         views::zoom_settings(s.text_size);
     }
     if let Some(name) = &s.wallpaper {
@@ -150,6 +151,8 @@ fn setup(handle: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         wallpaper::follow_theme("ribbon", settings.is_dark(system::hour()), true);
     }
     taskbar::start_guard();
+    #[cfg(target_os = "linux")]
+    os::ghost::start();
     startup::step("placing the dock and menu bar");
     views::layout();
     for label in views::FLOATING {
